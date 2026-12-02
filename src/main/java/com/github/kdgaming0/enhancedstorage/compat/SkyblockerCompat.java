@@ -128,7 +128,7 @@ public final class SkyblockerCompat {
             boolean incomplete = false;
             for (ItemStack stack : items) {
                 if (stack == null || stack.isEmpty()) continue;
-                String apiId = de.hysky.skyblocker.utils.ItemUtils.getSkyblockApiId(stack);
+                String apiId = ((de.hysky.skyblocker.injected.SkyblockerStack) (Object) stack).getSkyblockApiId();
                 if (apiId == null || apiId.isEmpty()) continue;
                 if (de.hysky.skyblocker.utils.ItemUtils.getItemPrice(apiId).isEmpty()) incomplete = true;
                 Object result = getItemNetworth.invoke(null, stack, stack.getCount());
