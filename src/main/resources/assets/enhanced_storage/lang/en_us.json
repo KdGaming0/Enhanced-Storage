@@ -185,6 +185,8 @@
 
   "enhanced_storage.midnightconfig.openFirstPageOnExpand": "Open First Page When Expanding",
   "enhanced_storage.midnightconfig.openFirstPageOnExpand.tooltip": "Expanding a section with the arrow on its header also opens the first page in it.",
+  "enhanced_storage.midnightconfig.instantPageOpen": "Instant Page Open",
+  "enhanced_storage.midnightconfig.instantPageOpen.tooltip": "When you click a page you've opened before, show it as open right away with its saved items while the server opens it. Turn off to keep the current page until the server's page arrives.",
 
   "enhanced_storage.midnightconfig.collapseSectionsWhileDragging": "Collapse Sections While Dragging",
   "enhanced_storage.midnightconfig.collapseSectionsWhileDragging.tooltip": "Shows every section as its collapsed bar while you move a section in edit mode.",

@@ -300,6 +300,9 @@ public class EnhancedStorageConfig extends MidnightConfig {
     public static boolean openFirstPageOnExpand = false;
 
     @Entry(category = CATEGORY_NAVIGATION)
+    public static boolean instantPageOpen = true;
+
+    @Entry(category = CATEGORY_NAVIGATION)
     public static boolean saveCursorPosition = true;
 
     @Entry(category = CATEGORY_NAVIGATION, isSlider = true, min = 0.01, max = 5, precision = 1000)

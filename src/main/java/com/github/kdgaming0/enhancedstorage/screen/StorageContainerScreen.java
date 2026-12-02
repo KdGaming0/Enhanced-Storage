@@ -510,7 +510,7 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
         if (command == null) return;
 
         OverlayActions.sendCommand(state, command);
-        if (PageCache.getInstance().get(key).isPresent()) startPendingOpen(key);
+        if (EnhancedStorageConfig.instantPageOpen && PageCache.getInstance().get(key).isPresent()) startPendingOpen(key);
     }
 
     /**
