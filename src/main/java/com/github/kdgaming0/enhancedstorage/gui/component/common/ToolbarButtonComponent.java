@@ -5,6 +5,8 @@ import com.daqem.uilib.gui.component.AbstractComponent;
 import com.daqem.uilib.gui.component.sprite.SpriteComponent;
 import com.github.kdgaming0.enhancedstorage.gui.OverlayStyle.Sprite;
 import com.github.kdgaming0.enhancedstorage.gui.component.page.TooltipItemComponent;
+import com.github.kdgaming0.enhancedstorage.gui.layer.PageLayerCache;
+import com.github.kdgaming0.enhancedstorage.gui.layout.HoverBlock;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
@@ -19,6 +21,8 @@ import java.util.Optional;
  * Click handling is done by the screen (positional), so left and right clicks can do different things.
  */
 public class ToolbarButtonComponent extends AbstractComponent {
+
+    private HoverBlock hoverBlock = HoverBlock.NONE;
 
     private static final int ICON_SIZE = 16;
     private static final int TITLE_COLOR = 0x55FF55;
@@ -67,6 +71,10 @@ public class ToolbarButtonComponent extends AbstractComponent {
         return Component.literal(text).withStyle(s -> s.withColor(color).withItalic(false));
     }
 
+    public void setHoverBlock(HoverBlock hoverBlock) {
+        this.hoverBlock = hoverBlock;
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick, int parentWidth, int parentHeight) {
 
@@ -74,6 +82,10 @@ public class ToolbarButtonComponent extends AbstractComponent {
 
     @Override
     public void extractRenderStateBase(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick, int parentWidth, int parentHeight) {
+        if (hoverBlock.blocks(mouseX, mouseY)) {
+            mouseX = PageLayerCache.OFFSCREEN_MOUSE;
+            mouseY = PageLayerCache.OFFSCREEN_MOUSE;
+        }
         super.extractRenderStateBase(guiGraphics, mouseX, mouseY, partialTick, parentWidth, parentHeight);
 
         boolean hovered = mouseX >= getTotalX() && mouseX < getTotalX() + getWidth()

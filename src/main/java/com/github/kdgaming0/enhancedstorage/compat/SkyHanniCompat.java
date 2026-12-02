@@ -39,11 +39,17 @@ public final class SkyHanniCompat {
     private static final String RENDERABLE = "at.hannibal2.skyhanni.utils.renderables.Renderable";
     private static final String DUNGEON_API = "at.hannibal2.skyhanni.features.dungeon.DungeonApi";
     private static final String ESTIMATED_ITEM_VALUE = "at.hannibal2.skyhanni.features.misc.items.EstimatedItemValue";
-    /** Gap between the panel and the screen edge, and between the panel and the pages. */
+    /**
+     * Gap between the panel and the screen edge, and between the panel and the pages.
+     */
     private static final int CHEST_VALUE_MARGIN = 4;
-    /** Space between the panel's edge and the list inside it. */
+    /**
+     * Space between the panel's edge and the list inside it.
+     */
     private static final int CHEST_VALUE_PADDING = 5;
-    /** How long after SkyHanni last drew its list it still counts as showing. */
+    /**
+     * How long after SkyHanni last drew its list it still counts as showing.
+     */
     private static final long CHEST_VALUE_SHOWN_MS = 500;
     private static final String CHEST_VALUE_EMPTY_TEXT = "Nothing to value on this page.";
     private static final boolean SKYHANNI_LOADED = FabricLoader.getInstance().isModLoaded("skyhanni");

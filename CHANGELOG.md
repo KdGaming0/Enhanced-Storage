@@ -1,5 +1,12 @@
 ## Update 2.1.0
 
+### New Features
+- **Hide Until Page Open:** a new Inventory Position that keeps your inventory out of the way while you browse your storage. It shows up when you open a page. You can also choose to put the search bar above the pages, and to stack the buttons in a column on the left or right when this option is enabled.
+  - In Edit Mode, you can close the tips panel with its **x** to get more room. A **Show tips** button brings it back, and the tips are back the next time you open Edit Mode.
+- **Open Page in Center:** shows the page you open in the middle of the screen, with your inventory right below it. Click another page to open it, or click outside to go back to the storage menu. Perfect to use together with the **Hide Until Page Open** option.
+- **Search Bar Position:** choose where the search bar goes: in your inventory (the default), above the pages, or in any corner of the screen. In a corner it sits on top of your pages and widens while you type. With Hide Until Page Open, the default puts it above the pages.
+- **Borderless Pages:** removes the backgrounds behind your pages and groups and spreads the pages across the whole width of the screen. Each row fits as many pages as it can, and groups get a simple outline.
+
 ### Improvements
 - Added support for SkyOcean's Craft Helper. When you have a recipe set, the storage overlay now moves aside to make room for the Craft Helper panel instead of covering it, so the panel is no longer cut off and doesn't hide your pages.
 - With Skyblocker installed, each page now has a **$** button next to its title. Click it to see what the items in that page are worth, using Skyblocker's prices.

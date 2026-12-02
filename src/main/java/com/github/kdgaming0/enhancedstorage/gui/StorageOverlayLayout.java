@@ -7,13 +7,14 @@ import com.daqem.uilib.gui.component.EmptyComponent;
 import com.daqem.uilib.gui.component.sprite.SpriteComponent;
 import com.daqem.uilib.gui.component.text.TextComponent;
 import com.daqem.uilib.gui.component.text.TruncatedTextComponent;
-import com.daqem.uilib.gui.widget.EditBoxWidget;
 import com.github.kdgaming0.enhancedstorage.compat.ModWidgetSpace;
 import com.github.kdgaming0.enhancedstorage.compat.SkyblockerCompat;
 import com.github.kdgaming0.enhancedstorage.config.EnhancedStorageConfig;
 import com.github.kdgaming0.enhancedstorage.config.LayoutSpacing;
 import com.github.kdgaming0.enhancedstorage.gui.OverlayStyle.Sprite;
 import com.github.kdgaming0.enhancedstorage.gui.component.common.CachedPanelComponent;
+import com.github.kdgaming0.enhancedstorage.gui.component.common.PaintLayerComponent;
+import com.github.kdgaming0.enhancedstorage.gui.component.common.SearchBoxWidget;
 import com.github.kdgaming0.enhancedstorage.gui.component.common.ToolbarButtonComponent;
 import com.github.kdgaming0.enhancedstorage.gui.component.navigation.NavigationRowComponent;
 import com.github.kdgaming0.enhancedstorage.gui.component.navigation.NavigationTitleComponent;
@@ -21,10 +22,7 @@ import com.github.kdgaming0.enhancedstorage.gui.component.page.*;
 import com.github.kdgaming0.enhancedstorage.gui.component.section.SectionEndComponent;
 import com.github.kdgaming0.enhancedstorage.gui.component.section.SectionHeaderComponent;
 import com.github.kdgaming0.enhancedstorage.gui.highlight.CopyHighlight;
-import com.github.kdgaming0.enhancedstorage.gui.layout.IndexGrid;
-import com.github.kdgaming0.enhancedstorage.gui.layout.PageViewport;
-import com.github.kdgaming0.enhancedstorage.gui.layout.Rect;
-import com.github.kdgaming0.enhancedstorage.gui.layout.RowFlow;
+import com.github.kdgaming0.enhancedstorage.gui.layout.*;
 import com.github.kdgaming0.enhancedstorage.storage.capture.MenuLayout;
 import com.github.kdgaming0.enhancedstorage.storage.data.*;
 import com.github.kdgaming0.enhancedstorage.storage.profile.ProfileSession;
@@ -57,7 +55,6 @@ import static com.github.kdgaming0.enhancedstorage.gui.component.common.ToolbarB
 
 public class StorageOverlayLayout {
 
-    public static final int SLOTS_ACROSS = 9;
     public static final int SLOT_SIZE = 18;
     public static final int CARD_BORDER = 3;
     public static final int SCROLLBAR_WIDTH = 6;
@@ -92,6 +89,16 @@ public class StorageOverlayLayout {
     private static final int NAV_MIN_HEIGHT = 75;
     private static final int BUTTON_SIZE = 24;
     private static final int BUTTON_GAP = 2;
+    private static final int BAR_HEIGHT = 18;
+    private static final int BAR_BUTTON_HEIGHT = 12;
+    private static final int CENTERED_SLOTS_ACROSS = 9;
+    private static final int CENTERED_CARD_BORDER = 7;
+    private static final int CENTERED_DIM = 0x60000000;
+    private static final int CORNER_MARGIN = 4;
+    private static final int SEARCH_BOX_WIDTH = 100;
+    private static final int SEARCH_BOX_HEIGHT = 12;
+    private static final int SEARCH_BOX_X = 70;
+    private static final String BAR_TITLE = "Storage";
     private final boolean editMode;
     private final boolean editRiftContext;
     private final List<GridCellComponent> cells = new ArrayList<>();
@@ -132,10 +139,11 @@ public class StorageOverlayLayout {
     private int mainBackgroundWidth;
     private int mainBackgroundHeight;
     private PageCardComponent openCard;
-    private SpriteComponent inventoryPanel;
+    // The panel in the inventory's spot; null when the spot is empty (Hide with the search bar at the top).
+    private @Nullable SpriteComponent inventoryPanel;
     private SpriteComponent overviewPanel;
     private PageViewport pageOverview;
-    private EditBoxWidget searchBox;
+    private SearchBoxWidget searchBox;
     private StorageOverlayState state;
     private OverlayActions actions;
     private @Nullable Deque<ItemStack> warmupQueue;
@@ -162,6 +170,30 @@ public class StorageOverlayLayout {
     private @Nullable Rect noticeDismissBounds;
     private @Nullable Rect inventoryBounds;
     private @Nullable Rect overviewBounds;
+    private SpotKind spotKind = SpotKind.INVENTORY;
+    private int searchBoxY;
+    private @Nullable SpriteComponent playerInventoryPanel;
+    private int playerInventoryContentTop;
+    private boolean centerOpenPage;
+    private @Nullable PageCardComponent centeredCard;
+    private @Nullable Rect centeredBounds;
+    private final HoverBlock coveredHoverBlock = (x, y) -> Rect.contains(centeredBounds, x, y) || isOverFloating(x, y);
+    private boolean cornerSearch;
+    private @Nullable Rect cornerBarBounds;
+    private final List<ToolbarButtonComponent> floatingButtons = new ArrayList<>();
+    private final List<Rect> floatingButtonBounds = new ArrayList<>();
+    private int screenWidth;
+    private int screenHeight;
+    private boolean hintsHidden;
+    private @Nullable Rect hintsCloseBounds;
+    private @Nullable Rect hintsShowBounds;
+    private boolean topBar;
+    private @Nullable Rect topBarBounds;
+    private EnhancedStorageConfig.ButtonPosition buttonPlacement = EnhancedStorageConfig.ButtonPosition.BESIDE_SEARCH_BAR;
+    private @Nullable Rect buttonColumnBounds;
+    private @Nullable Rect topBarButtonsBounds;
+    private int spotX;
+    private @Nullable SpriteComponent searchBarPanel;
 
     public StorageOverlayLayout() {
         this(false, false);
@@ -334,11 +366,19 @@ public class StorageOverlayLayout {
         return PageCache.getInstance().get(key).map(PageCache.CachedPage::emptySlots).orElse(0);
     }
 
-    private static Rect placeButton(IScreen screen, AbstractComponent button, int x, int y, int size,
-                                    int screenWidth, int screenHeight) {
+    private Rect placeButton(IScreen screen, ToolbarButtonComponent button, int x, int y, int size,
+                             int screenWidth, int screenHeight) {
         button.updateParentPosition(0, 0, screenWidth, screenHeight);
-        screen.addComponent(button);
-        return new Rect(x, y, size, size);
+        Rect bounds = new Rect(x, y, size, size);
+        if (buttonSpot() == ButtonSpot.CORNER) {
+            // Drawn over everything with the corner search box, so nothing covers it.
+            floatingButtons.add(button);
+            floatingButtonBounds.add(bounds);
+        } else {
+            button.setHoverBlock(coveredHoverBlock);
+            screen.addComponent(button);
+        }
+        return bounds;
     }
 
     /**
@@ -466,7 +506,7 @@ public class StorageOverlayLayout {
     }
 
     private int computeMainBackgroundHeight(int height, boolean inventoryBelow) {
-        return height - computeTopMargin() - computeBottomMargin(inventoryBelow);
+        return height - computeTopMargin() - topStripHeight() - computeBottomMargin(inventoryBelow);
     }
 
     // Returns true if the bottom margin for the mod widget space has changed since the last build, which may require a rebuild of the overlay.
@@ -490,7 +530,159 @@ public class StorageOverlayLayout {
         // Reserve room for the inventory panel when it sits directly below the page overview,
         // plus room below it for Quick Nav tabs and RRV's search bar.
         return ModWidgetSpace.bottomMargin(LayoutSpacing.bottomMargin(), quickNavBottomTabSelected)
-                + (inventoryBelow ? INVENTORY_HEIGHT : 0);
+                + (inventoryBelow ? bottomStripHeight() : 0);
+    }
+
+    // Height of the panels below the page grid: the inventory's spot, or the Storage Overview if that is taller.
+    private int bottomStripHeight() {
+        int spot = switch (spotKind) {
+            case BAR -> BAR_HEIGHT;
+            case NONE -> 0;
+            case INVENTORY, HINTS -> INVENTORY_HEIGHT;
+        };
+        // The buttons beside the panel in the spot can be taller than it.
+        if (buttonSpot() == ButtonSpot.STRIP) spot = Math.max(spot, BUTTON_SIZE + 2);
+        return showOverview() ? Math.max(spot, OVERVIEW_HEIGHT) : spot;
+    }
+
+    // Height of the strip above the page grid: the top search bar, or the buttons beside it if they are taller.
+    private int topStripHeight() {
+        if (!topBar) return 0;
+        return buttonSpot() == ButtonSpot.TOP_BAR ? Math.max(BAR_HEIGHT, BUTTON_SIZE + 2) : BAR_HEIGHT;
+    }
+
+    /**
+     * The button column the player chose, or Beside Search Bar when they didn't, when there are no buttons, or when the
+     * column is taller than the page grid.
+     */
+    private EnhancedStorageConfig.ButtonPosition wantedButtonPlacement(int height) {
+        EnhancedStorageConfig.ButtonPosition wanted = EnhancedStorageConfig.buttonPosition;
+        EnhancedStorageConfig.ButtonPosition beside = EnhancedStorageConfig.ButtonPosition.BESIDE_SEARCH_BAR;
+        if (EnhancedStorageConfig.inventoryPosition != EnhancedStorageConfig.InventoryPosition.HIDDEN || wanted == beside) {
+            return beside;
+        }
+        int count = visibleButtons().size();
+        if (count == 0) return beside;
+        // The strips above and below the grid depend on the placement, so measure the grid as if it were a column.
+        this.buttonPlacement = wanted;
+        return buttonColumnHeight(count) <= computeMainBackgroundHeight(height, true) ? wanted : beside;
+    }
+
+    private static int buttonColumnHeight(int count) {
+        return count * BUTTON_SIZE + (count - 1) * BUTTON_GAP;
+    }
+
+    private static int buttonColumnWidth() {
+        return LayoutSpacing.panelGap() + BUTTON_SIZE;
+    }
+
+    private int buttonColumnX() {
+        boolean left = buttonPlacement == EnhancedStorageConfig.ButtonPosition.LEFT_COLUMN;
+        boolean navLeft = EnhancedStorageConfig.navigationPanel == EnhancedStorageConfig.NavigationPanelSide.LEFT;
+        boolean navHere = navigationWidth > 0 && navLeft == left;
+        if (left) return (navHere ? navigationX() : mainBackgroundX) - LayoutSpacing.panelGap() - BUTTON_SIZE;
+        return (navHere ? navigationX() + navigationWidth : mainBackgroundX + mainBackgroundWidth) + LayoutSpacing.panelGap();
+    }
+
+    private int topBarButtonsRight() {
+        if (!topBar || buttonSpot() != ButtonSpot.TOP_BAR) return Integer.MIN_VALUE;
+        int count = visibleButtons().size();
+        if (count == 0) return Integer.MIN_VALUE;
+        // As placed by buildTopBar and buildButtons.
+        int barRight = mainBackgroundX + (mainBackgroundWidth - INVENTORY_WIDTH) / 2 + INVENTORY_WIDTH;
+        return barRight + 2 + count * (BUTTON_SIZE + BUTTON_GAP) - BUTTON_GAP;
+    }
+
+    private boolean buttonColumn() {
+        return buttonPlacement != EnhancedStorageConfig.ButtonPosition.BESIDE_SEARCH_BAR;
+    }
+
+    // Height of the inventory's spot when it sits in the side column.
+    private int sideSpotHeight() {
+        return switch (spotKind) {
+            case BAR -> BAR_HEIGHT;
+            case NONE -> 0;
+            case INVENTORY, HINTS -> INVENTORY_HEIGHT + PANEL_TOP;
+        };
+    }
+
+    private ButtonSpot buttonSpot() {
+        if (buttonColumn()) return ButtonSpot.COLUMN;
+        if (EnhancedStorageConfig.inventoryPosition != EnhancedStorageConfig.InventoryPosition.HIDDEN)
+            return ButtonSpot.STRIP;
+        if (topBar) return ButtonSpot.TOP_BAR;
+        return cornerSearch ? ButtonSpot.CORNER : ButtonSpot.STRIP;
+    }
+
+    private static boolean isCorner(EnhancedStorageConfig.SearchBarPosition position) {
+        return switch (position) {
+            case TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT -> true;
+            case BOTTOM, TOP -> false;
+        };
+    }
+
+    private static boolean isLeftCorner() {
+        return EnhancedStorageConfig.searchBarPosition == EnhancedStorageConfig.SearchBarPosition.TOP_LEFT
+                || EnhancedStorageConfig.searchBarPosition == EnhancedStorageConfig.SearchBarPosition.BOTTOM_LEFT;
+    }
+
+    private static boolean isTopCorner() {
+        return EnhancedStorageConfig.searchBarPosition == EnhancedStorageConfig.SearchBarPosition.TOP_LEFT
+                || EnhancedStorageConfig.searchBarPosition == EnhancedStorageConfig.SearchBarPosition.TOP_RIGHT;
+    }
+
+    private Rect cornerBarRect(int barWidth) {
+        int x = isLeftCorner() ? reservedLeft + CORNER_MARGIN : screenWidth - reservedRight - CORNER_MARGIN - barWidth;
+        int y = isTopCorner() ? CORNER_MARGIN : screenHeight - CORNER_MARGIN - BAR_HEIGHT;
+        return new Rect(x, y, barWidth, BAR_HEIGHT);
+    }
+
+    // The corner bar while typing: a third of the free screen width, never less than its normal size.
+    private int expandedBarWidth() {
+        return Math.max(INVENTORY_WIDTH, (screenWidth - reservedLeft - reservedRight - CORNER_MARGIN * 2) / 3);
+    }
+
+    private void fitCornerBox() {
+        SearchBoxWidget box = searchBox;
+        if (box == null || !box.isFloating()) return;
+        int barWidth = box.isFocused() ? expandedBarWidth() : INVENTORY_WIDTH;
+        int boxWidth = barWidth - (INVENTORY_WIDTH - SEARCH_BOX_WIDTH);
+        if (box.getWidth() != boxWidth) box.setWidth(boxWidth);
+        Rect bar = cornerBarRect(barWidth);
+        box.uilib$updateParentPosition(bar.x(), bar.y() + (BAR_HEIGHT - SEARCH_BOX_HEIGHT) / 2 - 1);
+        this.cornerBarBounds = bar;
+    }
+
+    public boolean isOverFloating(double x, double y) {
+        if (Rect.contains(cornerBarBounds, x, y)) return true;
+        for (Rect bounds : floatingButtonBounds) {
+            if (bounds.contains(x, y)) return true;
+        }
+        return false;
+    }
+
+    public boolean hasFloating() {
+        return (searchBox != null && searchBox.isFloating()) || !floatingButtons.isEmpty();
+    }
+
+    /**
+     * Draws the corner search box and its buttons. Call it in a stratum of its own after everything they must cover:
+     * the slots on the storage screen, the pages on the screen without a menu.
+     */
+    public void extractFloating(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        SearchBoxWidget box = searchBox;
+        if (box != null && box.isFloating()) {
+            fitCornerBox();
+            Rect bar = Objects.requireNonNull(cornerBarBounds);
+            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Sprite.PAGE_CARD_IDLE.id(),
+                    bar.x(), bar.y(), bar.width(), bar.height());
+            graphics.text(font, BAR_TITLE, bar.x() + 7, bar.y() + (BAR_HEIGHT - font.lineHeight) / 2 + 1,
+                    OverlayStyle.titleColor(), OverlayStyle.titleShadow());
+            box.drawFloating(graphics, mouseX, mouseY, partialTick);
+        }
+        for (ToolbarButtonComponent button : floatingButtons) {
+            button.extractRenderStateBase(graphics, mouseX, mouseY, partialTick, screenWidth, screenHeight);
+        }
     }
 
     private void addPanelTitle(SpriteComponent panel, String text, int color) {
@@ -546,24 +738,38 @@ public class StorageOverlayLayout {
         return mainBackgroundWidth;
     }
 
-    public int getMainBackgroundHeight() {
-        return mainBackgroundHeight;
-    }
-
     public @Nullable PageCardComponent getOpenCard() {
+        if (centeredCard != null) return centeredCard;
         return openCard != null && visibleCards.contains(openCard) ? openCard : null;
     }
 
     // Both rows share one centre: Skyblocker puts every tab on the same 7-column grid, so the top tabs line up with the bottom ones.
     public int quickNavRowCenterX() {
         if (inventoryPosition == EnhancedStorageConfig.InventoryPosition.BOTTOM) {
-            return inventoryPanel.getTotalX() + inventoryPanel.getWidth() / 2;
+            return spotX + INVENTORY_WIDTH / 2;
         }
         return mainBackgroundX + mainBackgroundWidth / 2;
     }
 
-    public SpriteComponent getInventoryPanel() {
-        return inventoryPanel;
+    public @Nullable Rect getTopBarBounds() {
+        return topBarBounds;
+    }
+
+    public @Nullable Rect getButtonColumnBounds() {
+        return buttonColumnBounds;
+    }
+
+    public @Nullable Rect getTopBarButtonsBounds() {
+        return topBarButtonsBounds;
+    }
+
+    public int getOverlayTop() {
+        return mainBackgroundY - topStripHeight();
+    }
+
+    public int getOverlayBottom() {
+        int bottom = mainBackgroundY + mainBackgroundHeight;
+        return inventoryPosition == EnhancedStorageConfig.InventoryPosition.BOTTOM ? bottom + bottomStripHeight() : bottom;
     }
 
     public SpriteComponent getOverviewPanel() {
@@ -574,7 +780,7 @@ public class StorageOverlayLayout {
         return pageOverview;
     }
 
-    public EditBoxWidget getSearchBox() {
+    public SearchBoxWidget getSearchBox() {
         return searchBox;
     }
 
@@ -592,6 +798,40 @@ public class StorageOverlayLayout {
 
     public @Nullable Rect getInventoryBounds() {
         return inventoryBounds;
+    }
+
+    public @Nullable SpriteComponent getPlayerInventoryPanel() {
+        return playerInventoryPanel;
+    }
+
+    public int getPlayerInventoryContentTop() {
+        return playerInventoryContentTop;
+    }
+
+    public @Nullable Rect getCenteredBounds() {
+        return centeredBounds;
+    }
+
+    public boolean isOverCenteredPage(double x, double y) {
+        return Rect.contains(centeredBounds, x, y);
+    }
+
+    public @Nullable Rect getOpenPageClip() {
+        if (centeredCard != null) return centeredCard.bounds();
+        return getPageOverviewBounds();
+    }
+
+    /**
+     * True when a click here, with a page in the middle of the screen, should go back to the storage menu: anywhere
+     * but the centered page and the spot it left in the list. Clicks other parts of the overlay take are handled first.
+     */
+    public boolean clickReturnsToStorage(double x, double y) {
+        if (centeredBounds == null || centeredBounds.contains(x, y)) return false;
+        if (!Rect.contains(getPageOverviewBounds(), x, y)) return true;
+        for (PageCardComponent card : visibleCards) {
+            if (card.isPlaceholder() && card.bounds().contains(x, y)) return false;
+        }
+        return true;
     }
 
     /**
@@ -627,25 +867,52 @@ public class StorageOverlayLayout {
     public void build(IScreen screen, Font font, int width, int height, StorageOverlayState state,
                       @Nullable StorageKey liveKey, int liveRows, OverlayActions actions) {
         resetForBuild(font, state, actions, liveKey, liveRows);
+        this.centerOpenPage = wantsCenteredPage(height);
+        this.screenWidth = width;
+        this.screenHeight = height;
+        // In Inventory means Top with Hide, which has no inventory panel to hold the search box.
+        EnhancedStorageConfig.SearchBarPosition search = EnhancedStorageConfig.searchBarPosition;
+        this.topBar = search == EnhancedStorageConfig.SearchBarPosition.TOP
+                || (search == EnhancedStorageConfig.SearchBarPosition.BOTTOM
+                && EnhancedStorageConfig.inventoryPosition == EnhancedStorageConfig.InventoryPosition.HIDDEN);
+        this.cornerSearch = isCorner(EnhancedStorageConfig.searchBarPosition);
+        this.spotKind = spotKind();
+        // Edit Mode has no search box, so the top bar stays only while it holds the Edit Mode label.
+        if (editMode && spotKind != SpotKind.NONE) this.topBar = false;
         List<LayoutEntry> entries = collectEntries(context(), liveKey);
         this.areaLeft = 0;
         this.areaWidth = width;
         computeGeometry(width, height, entries);
-        if (reservedLeft > 0 || reservedRight > 0) keepClearOfReservedSides(width, height, entries);
+        // The buttons beside the top search bar reach past a narrow main panel, possibly off the screen.
+        if (reservedLeft > 0 || reservedRight > 0 || topBarButtonsRight() > width - LayoutSpacing.horizontalMargin() / 2) {
+            keepClearOfReservedSides(width, height, entries);
+        }
 
-        SpriteComponent mainBackground = buildMainPanel(screen);
+        AbstractComponent mainBackground = buildMainPanel(screen);
         buildNavigationPanel(screen, mainBackground, entries);
         buildCells(entries);
         buildPageViewport(mainBackground);
 
         buildBottomPanels(screen, mainBackground);
         addOverviewIndexItems();
-        if (editMode) {
-            addPanelTitle(inventoryPanel, "Edit Mode", OverlayStyle.accentColor());
-            if (editNotice != null) addEditNotice(screen, inventoryPanel, editNotice);
-            else addEditModeHints(inventoryPanel);
-        } else {
-            addPanelTitle(inventoryPanel, "Inventory", OverlayStyle.titleColor());
+        if (topBar) buildTopBar(screen);
+        SpriteComponent spot = inventoryPanel;
+        switch (spotKind) {
+            case BAR -> addBarContents(screen, Objects.requireNonNull(spot), editMode);
+            case HINTS -> {
+                Objects.requireNonNull(spot);
+                addPanelTitle(spot, "Edit Mode", OverlayStyle.accentColor());
+                if (editNotice != null) addEditNotice(screen, spot, editNotice);
+                else addEditModeHints(spot);
+                if (canHideHints()) {
+                    int size = BAR_BUTTON_HEIGHT;
+                    this.hintsCloseBounds = addPanelButton(screen, spot, INVENTORY_WIDTH - size - 3, 1, size, size,
+                            "x", true);
+                }
+            }
+            case INVENTORY -> addPanelTitle(Objects.requireNonNull(spot), "Inventory", OverlayStyle.titleColor());
+            case NONE -> {
+            }
         }
         if (overviewPanel != null) {
             boolean overviewActive = liveKey != null && liveKey.type() == StorageKey.Type.STORAGE_INDEX;
@@ -655,6 +922,74 @@ public class StorageOverlayLayout {
         ensureWarmupQueue();
         if (!editMode) buildSearchBox(screen);
         buildButtons(screen, width, height);
+        if (centerOpenPage) buildCenteredPage(screen, width, height);
+    }
+
+    private boolean wantsCenteredPage(int height) {
+        if (!EnhancedStorageConfig.openPageInCenter || editMode || liveKey == null
+                || liveKey.type() == StorageKey.Type.STORAGE_INDEX) {
+            return false;
+        }
+        return centeredCardHeight() + INVENTORY_HEIGHT <= height;
+    }
+
+    private SpotKind spotKind() {
+        boolean hide = EnhancedStorageConfig.inventoryPosition == EnhancedStorageConfig.InventoryPosition.HIDDEN;
+        SpotKind away = topBar || (cornerSearch && !editMode) ? SpotKind.NONE : SpotKind.BAR;
+        if (editMode) return hide && hintsHidden && editNotice == null ? away : SpotKind.HINTS;
+        boolean pageOpen = liveKey != null && liveKey.type() != StorageKey.Type.STORAGE_INDEX;
+        return centerOpenPage || (hide && !pageOpen) ? away : SpotKind.INVENTORY;
+    }
+
+    // The X that closes the Edit Mode hints: only while the inventory is set to Hide, and not over an Undo notice.
+    private boolean canHideHints() {
+        return EnhancedStorageConfig.inventoryPosition == EnhancedStorageConfig.InventoryPosition.HIDDEN
+                && editNotice == null;
+    }
+
+    private int centeredCardHeight() {
+        int rows = Math.max(1, Math.ceilDiv(slotCount(Objects.requireNonNull(liveKey)), CENTERED_SLOTS_ACROSS));
+        int gridTop = PageCardComponent.slotGridTop(EnhancedStorageConfig.PageTitleStyle.NORMAL, CENTERED_CARD_BORDER,
+                font.lineHeight);
+        return gridTop + rows * SLOT_SIZE + 1;
+    }
+
+    private void buildCenteredPage(IScreen screen, int width, int height) {
+        StorageKey key = Objects.requireNonNull(liveKey);
+        int cardHeight = centeredCardHeight();
+        int total = cardHeight + INVENTORY_HEIGHT;
+        int x = Math.clamp(mainBackgroundX + mainBackgroundWidth / 2 - INVENTORY_WIDTH / 2, 0,
+                Math.max(0, width - INVENTORY_WIDTH));
+        int y = total <= mainBackgroundHeight
+                ? mainBackgroundY + (mainBackgroundHeight - total) / 2
+                : Math.clamp((height - total) / 2, 0, Math.max(0, height - total));
+
+        PaintLayerComponent dim = new PaintLayerComponent(width, height,
+                (graphics, mouseX, mouseY) -> graphics.fill(0, 0, width, height, CENTERED_DIM));
+        dim.updateParentPosition(0, 0, width, height);
+        screen.addComponent(dim);
+
+        PageCardComponent card = new PageCardComponent(x, y, INVENTORY_WIDTH, cardHeight, key, state,
+                // Not clickable: clicks on it only reach its slots, so it gets no $ button either.
+                List.of(), slotCount(key), true, true, false, CENTERED_CARD_BORDER,
+                EnhancedStorageConfig.PageTitleStyle.NORMAL, CENTERED_SLOTS_ACROSS, SLOT_SIZE, cachedItemTooltips(),
+                actions.onCardClick(), PageCardComponent.Mode.CENTERED);
+        card.updateParentPosition(0, 0, width, height);
+        screen.addComponent(card);
+
+        SpriteComponent inventory = new SpriteComponent(x, y + cardHeight, INVENTORY_WIDTH, INVENTORY_HEIGHT,
+                Sprite.STORAGE_INVENTORY.opaqueId());
+        screen.addComponent(inventory);
+        TextComponent title = new TextComponent(7, 3, Component.literal("Inventory"), OverlayStyle.titleColor());
+        title.updateParentPosition(inventory.getTotalX(), inventory.getTotalY(), inventory.getWidth(), inventory.getHeight());
+        title.setDrawShadow(OverlayStyle.titleShadow());
+        inventory.addComponent(title);
+
+        this.centeredCard = card;
+        this.openCard = card;
+        this.centeredBounds = new Rect(x, y, INVENTORY_WIDTH, total);
+        this.playerInventoryPanel = inventory;
+        this.playerInventoryContentTop = 0;
     }
 
     private void resetForBuild(Font font, StorageOverlayState state, OverlayActions actions,
@@ -686,13 +1021,25 @@ public class StorageOverlayLayout {
         this.navigationList = null;
         this.navigationTitle = null;
         this.navigationBounds = null;
+        this.centeredCard = null;
+        this.centeredBounds = null;
+        this.playerInventoryPanel = null;
+        this.hintsCloseBounds = null;
+        this.hintsShowBounds = null;
+        this.topBarBounds = null;
+        this.buttonColumnBounds = null;
+        this.topBarButtonsBounds = null;
+        this.searchBarPanel = null;
+        this.cornerBarBounds = null;
+        this.floatingButtons.clear();
+        this.floatingButtonBounds.clear();
     }
 
     private void computeGeometry(int width, int height, List<LayoutEntry> entries) {
         // Frames need room around the cards, so every row moves in to keep the columns aligned.
         boolean framed = entries.stream().anyMatch(LayoutEntry.Section.class::isInstance);
         this.contentInset = framed ? SECTION_INSET : 0;
-        this.mainBackgroundY = computeTopMargin();
+        this.buttonPlacement = wantedButtonPlacement(height);
 
         int available = width - LayoutSpacing.horizontalMargin() - LayoutSpacing.innerPadding() * 2
                 - SCROLLBAR_WIDTH - LayoutSpacing.scrollbarGap() - contentInset * 2;
@@ -703,13 +1050,16 @@ public class StorageOverlayLayout {
         // "Pages per row" is measured in default-width pages, so narrow pages pack more per row.
         int pages = EnhancedStorageConfig.maxPagePerRow;
         int budget = pages * cardWidth + (pages - 1) * LayoutSpacing.cardSpacing();
-        // 0 = Auto: rows may use the full-screen width
-        int limit = pages == 0 ? available : Math.min(budget, available);
+        // 0 = Auto, and Borderless Pages: rows may use the full-screen width
+        int limit = pages == 0 || EnhancedStorageConfig.borderlessPages ? available : Math.min(budget, available);
         setRowWidth(width, entries, limit);
 
         this.navigationWidth = 0;
         this.navigationStacked = false;
-        this.inventoryPosition = EnhancedStorageConfig.inventoryPosition;
+        // Hidden lays out like Bottom: the inventory's spot holds a smaller panel until a page is open.
+        this.inventoryPosition = EnhancedStorageConfig.inventoryPosition == EnhancedStorageConfig.InventoryPosition.HIDDEN
+                ? EnhancedStorageConfig.InventoryPosition.BOTTOM
+                : EnhancedStorageConfig.inventoryPosition;
         if (inventoryPosition != EnhancedStorageConfig.InventoryPosition.BOTTOM && !placeSideColumn(width, height, entries)) {
             this.inventoryPosition = EnhancedStorageConfig.InventoryPosition.BOTTOM;
             this.navigationWidth = 0;
@@ -717,11 +1067,26 @@ public class StorageOverlayLayout {
             setRowWidth(width, entries, limit);
         }
         boolean bottom = inventoryPosition == EnhancedStorageConfig.InventoryPosition.BOTTOM;
-        if (bottom && EnhancedStorageConfig.navigationPanel != EnhancedStorageConfig.NavigationPanelSide.DISABLED
-                && !fitBeside(width, entries, 0, 0)) {
-            this.navigationWidth = 0;
-            setRowWidth(width, entries, limit);
+        boolean navWanted = bottom && EnhancedStorageConfig.navigationPanel != EnhancedStorageConfig.NavigationPanelSide.DISABLED;
+        // Only set with Hide, which lays out as Bottom.
+        boolean columnWanted = buttonPlacement != EnhancedStorageConfig.ButtonPosition.BESIDE_SEARCH_BAR;
+        if (navWanted || columnWanted) {
+            int columnLeft = buttonPlacement == EnhancedStorageConfig.ButtonPosition.LEFT_COLUMN ? buttonColumnWidth() : 0;
+            int columnRight = buttonPlacement == EnhancedStorageConfig.ButtonPosition.RIGHT_COLUMN ? buttonColumnWidth() : 0;
+            boolean fits = fitBeside(width, entries, columnLeft, columnRight, navWanted);
+            if (!fits && navWanted) {
+                // The navigation panel goes first, then the button column.
+                this.navigationWidth = 0;
+                setRowWidth(width, entries, limit);
+                fits = !columnWanted || fitBeside(width, entries, columnLeft, columnRight, false);
+            }
+            if (!fits) {
+                this.buttonPlacement = EnhancedStorageConfig.ButtonPosition.BESIDE_SEARCH_BAR;
+                this.navigationWidth = 0;
+                setRowWidth(width, entries, limit);
+            }
         }
+        this.mainBackgroundY = computeTopMargin() + topStripHeight();
         this.mainBackgroundHeight = computeMainBackgroundHeight(height, bottom);
         this.builtModWidgetMargin = ModWidgetSpace.bottomMargin(LayoutSpacing.bottomMargin(), quickNavBottomTabSelected);
         this.panelTop = bottom ? 0 : PANEL_TOP;
@@ -763,6 +1128,7 @@ public class StorageOverlayLayout {
     private int overlayLeft() {
         int left = mainBackgroundX;
         if (navigationWidth > 0 && !navigationStacked) left = Math.min(left, navigationX());
+        if (buttonColumn()) left = Math.min(left, buttonColumnX());
         if (inventoryPosition != EnhancedStorageConfig.InventoryPosition.BOTTOM) return Math.min(left, columnX);
         int inventoryX = bottomInventoryX();
         return Math.min(left, showOverview() ? inventoryX - OVERVIEW_WIDTH : inventoryX);
@@ -771,13 +1137,17 @@ public class StorageOverlayLayout {
     private int overlayRight() {
         int right = mainBackgroundX + mainBackgroundWidth;
         if (navigationWidth > 0 && !navigationStacked) right = Math.max(right, navigationX() + navigationWidth);
+        if (buttonColumn()) right = Math.max(right, buttonColumnX() + BUTTON_SIZE);
+        right = Math.max(right, topBarButtonsRight());
         int columnLeft = inventoryPosition != EnhancedStorageConfig.InventoryPosition.BOTTOM ? columnX : bottomInventoryX();
         return Math.max(right, columnLeft + INVENTORY_WIDTH);
     }
 
     private void setRowWidth(int width, List<LayoutEntry> entries, int limit) {
         // Shrinks to the widest row so narrow pages don't leave empty overlay; never below one default page.
-        this.rowContentWidth = Math.max(packedWidth(entries, limit), cardWidth);
+        // Borderless Pages keeps the whole width instead: its rows are spread to reach both edges.
+        int content = EnhancedStorageConfig.borderlessPages ? limit : packedWidth(entries, limit);
+        this.rowContentWidth = Math.max(content, cardWidth);
         this.frameWidth = rowContentWidth + contentInset * 2;
         this.mainBackgroundWidth = frameWidth + LayoutSpacing.innerPadding() * 2 + SCROLLBAR_WIDTH + LayoutSpacing.scrollbarGap();
         this.mainBackgroundX = areaLeft + (width / 2) - (mainBackgroundWidth / 2);
@@ -787,6 +1157,7 @@ public class StorageOverlayLayout {
      * Width of the widest row {@link RowFlow} produces at this limit, so the measured width and the real rows always agree.
      */
     private int packedWidth(List<LayoutEntry> entries, int limit) {
+        // Stacked pages sit above each other, so the column uses the normal spacing.
         int spacing = LayoutSpacing.cardSpacing();
         int widest = 0;
         List<RowFlow.Box> segment = new ArrayList<>();
@@ -827,7 +1198,7 @@ public class StorageOverlayLayout {
 
         int column = LayoutSpacing.panelGap() + INVENTORY_WIDTH;
         boolean left = inventoryPosition == EnhancedStorageConfig.InventoryPosition.LEFT;
-        if (!fitBeside(width, entries, left ? column : 0, left ? 0 : column)) return false;
+        if (!fitBeside(width, entries, left ? column : 0, left ? 0 : column, true)) return false;
 
         int besideNav = sameSide && !navigationStacked ? navigationWidth + LayoutSpacing.panelGap() : 0;
         this.columnX = left
@@ -840,11 +1211,12 @@ public class StorageOverlayLayout {
     /**
      * Narrows the rows until everything beside the main panel fits, sizes a separate navigation panel and places the
      * main panel for the centring mode. {@code fixedLeft} and {@code fixedRight} are the panel column's share of each
-     * side. Returns false when even the narrowest rows leave too little room.
+     * side; {@code withNav} false leaves the navigation panel out. Returns false when even the narrowest rows leave
+     * too little room.
      */
-    private boolean fitBeside(int width, List<LayoutEntry> entries, int fixedLeft, int fixedRight) {
+    private boolean fitBeside(int width, List<LayoutEntry> entries, int fixedLeft, int fixedRight, boolean withNav) {
         EnhancedStorageConfig.NavigationPanelSide nav = EnhancedStorageConfig.navigationPanel;
-        boolean separateNav = nav != EnhancedStorageConfig.NavigationPanelSide.DISABLED && !navigationStacked;
+        boolean separateNav = withNav && nav != EnhancedStorageConfig.NavigationPanelSide.DISABLED && !navigationStacked;
         boolean navLeft = nav == EnhancedStorageConfig.NavigationPanelSide.LEFT;
         int navMin = separateNav ? LayoutSpacing.panelGap() + NAV_MIN_WIDTH : 0;
         int left = fixedLeft + (navLeft ? navMin : 0);
@@ -884,14 +1256,15 @@ public class StorageOverlayLayout {
     }
 
     private int sideStackHeight() {
-        int panels = INVENTORY_HEIGHT + PANEL_TOP;
+        int panels = sideSpotHeight();
         if (showOverview()) panels += LayoutSpacing.columnGap() + OVERVIEW_HEIGHT + PANEL_TOP;
         return panels + LayoutSpacing.columnGap() + BUTTON_SIZE;
     }
 
-    private SpriteComponent buildMainPanel(IScreen screen) {
-        SpriteComponent mainBackground = new SpriteComponent(mainBackgroundX, mainBackgroundY,
-                mainBackgroundWidth, mainBackgroundHeight,
+    private AbstractComponent buildMainPanel(IScreen screen) {
+        AbstractComponent mainBackground = EnhancedStorageConfig.borderlessPages
+                ? new EmptyComponent(mainBackgroundX, mainBackgroundY, mainBackgroundWidth, mainBackgroundHeight)
+                : new SpriteComponent(mainBackgroundX, mainBackgroundY, mainBackgroundWidth, mainBackgroundHeight,
                 Sprite.MAIN_PANEL.id());
         screen.addComponent(mainBackground);
         return mainBackground;
@@ -905,7 +1278,7 @@ public class StorageOverlayLayout {
         return left ? mainBackgroundX - LayoutSpacing.panelGap() - navigationWidth : mainBackgroundX + mainBackgroundWidth + LayoutSpacing.panelGap();
     }
 
-    private void buildNavigationPanel(IScreen screen, SpriteComponent mainBackground, List<LayoutEntry> entries) {
+    private void buildNavigationPanel(IScreen screen, AbstractComponent mainBackground, List<LayoutEntry> entries) {
         if (navigationWidth == 0) return;
         int x = navigationX();
         int height = mainBackground.getHeight();
@@ -934,6 +1307,7 @@ public class StorageOverlayLayout {
         this.navigationParentY = panel.getTotalY() + listTop;
         panel.addWidget(list);
         list.setPageLayer(this::pageLayerEnabled, () -> null);
+        list.setHoverBlock(coveredHoverBlock);
         this.navigationList = list;
     }
 
@@ -1063,7 +1437,7 @@ public class StorageOverlayLayout {
     int nextSpacerId() {
         int max = 0;
         for (GridCellComponent cell : cells) {
-            if (cell.entry() instanceof LayoutEntry.Spacer(int id, int slots)) max = Math.max(max, id);
+            if (cell.entry() instanceof LayoutEntry.Spacer(int id, int _)) max = Math.max(max, id);
         }
         return max + 1;
     }
@@ -1251,6 +1625,12 @@ public class StorageOverlayLayout {
 
     private PageCardComponent buildPageCard(StorageKey key) {
         boolean isLive = key.equals(liveKey);
+        if (isLive && centerOpenPage) {
+            // The page itself is shown in the middle of the screen; its spot here stays, so nothing moves.
+            return new PageCardComponent(0, 0, cardWidthFor(key), cardHeightFor(key), key, state, List.of(),
+                    slotCount(key), false, false, false, CARD_BORDER, titleStyle(), slotsAcross(key),
+                    LayoutSpacing.slotSize(), false, actions.onCardClick(), PageCardComponent.Mode.PLACEHOLDER);
+        }
 
         boolean cached = PageCache.getInstance().get(key).isPresent();
         List<ItemStack> items = isLive
@@ -1282,7 +1662,7 @@ public class StorageOverlayLayout {
                 && !(editMode && EnhancedStorageConfig.hideItemTooltipsInEditMode);
     }
 
-    private void buildPageViewport(SpriteComponent mainBackground) {
+    private void buildPageViewport(AbstractComponent mainBackground) {
         int padding = LayoutSpacing.innerPadding();
         PageViewport viewport = new PageViewport(
                 mainBackgroundWidth - padding * 2,
@@ -1293,6 +1673,7 @@ public class StorageOverlayLayout {
         this.pageOverviewParentY = mainBackground.getTotalY() + padding;
         mainBackground.addWidget(viewport);
         viewport.setBackgroundPainter(this::paintSectionFrames);
+        viewport.setHoverBlock(coveredHoverBlock);
         viewport.setPageLayer(this::pageLayerEnabled,
                 () -> new PageLayerInputs(state.getOpenKey(), CopyHighlight.target(), state.valueShownKeys()));
         this.pageOverview = viewport;
@@ -1325,7 +1706,7 @@ public class StorageOverlayLayout {
         return inventoryX;
     }
 
-    private void buildBottomPanels(IScreen screen, SpriteComponent mainBackground) {
+    private void buildBottomPanels(IScreen screen, AbstractComponent mainBackground) {
         boolean showOverview = showOverview();
 
         int inventoryX;
@@ -1341,26 +1722,45 @@ public class StorageOverlayLayout {
             inventoryX = columnX;
             inventoryY = mainBackgroundY + mainBackground.getHeight() - sideStackHeight();
             overviewX = inventoryX;
-            overviewY = inventoryY + INVENTORY_HEIGHT + PANEL_TOP + LayoutSpacing.columnGap();
+            overviewY = inventoryY + sideSpotHeight() + LayoutSpacing.columnGap();
         }
 
         boolean withTop = panelTop > 0;
-        Identifier inventorySprite = editMode
-                ? (withTop ? Sprite.STORAGE_INVENTORY_FILLED_TOP.id() : Sprite.STORAGE_INVENTORY_FILLED.id())
-                : (withTop ? Sprite.STORAGE_INVENTORY_TOP.id() : Sprite.STORAGE_INVENTORY.id());
-        SpriteComponent inventory = new SpriteComponent(inventoryX, inventoryY, INVENTORY_WIDTH, INVENTORY_HEIGHT + panelTop,
-                inventorySprite);
-        screen.addComponent(inventory);
+        this.spotX = inventoryX;
+        SpriteComponent inventory;
+        if (spotKind == SpotKind.NONE) {
+            inventory = null;
+        } else if (spotKind == SpotKind.BAR) {
+            inventory = new SpriteComponent(inventoryX, inventoryY, INVENTORY_WIDTH, BAR_HEIGHT, Sprite.PAGE_CARD_IDLE.id());
+            this.searchBoxY = inventoryY + (BAR_HEIGHT - 12) / 2;
+        } else {
+            Identifier inventorySprite = spotKind == SpotKind.HINTS
+                    ? (withTop ? Sprite.STORAGE_INVENTORY_FILLED_TOP.id() : Sprite.STORAGE_INVENTORY_FILLED.id())
+                    : (withTop ? Sprite.STORAGE_INVENTORY_TOP.id() : Sprite.STORAGE_INVENTORY.id());
+            inventory = new SpriteComponent(inventoryX, inventoryY, INVENTORY_WIDTH, INVENTORY_HEIGHT + panelTop,
+                    inventorySprite);
+            this.searchBoxY = inventoryY + panelTop + 1;
+            if (spotKind == SpotKind.INVENTORY) {
+                this.playerInventoryPanel = inventory;
+                this.playerInventoryContentTop = panelTop;
+            }
+        }
+        if (inventory != null) screen.addComponent(inventory);
         this.inventoryPanel = inventory;
-        this.inventoryBounds = new Rect(inventory.getTotalX(), inventory.getTotalY(),
-                inventory.getWidth(), inventory.getHeight());
+        // Replaced by the top bar when there is one.
+        this.searchBarPanel = inventory;
+        this.inventoryBounds = inventory == null ? null
+                : new Rect(inventory.getTotalX(), inventory.getTotalY(), inventory.getWidth(), inventory.getHeight());
 
         SpriteComponent overview = null;
         if (showOverview) {
-            overview = new CachedPanelComponent(overviewX, overviewY, OVERVIEW_WIDTH, OVERVIEW_HEIGHT + panelTop,
+            CachedPanelComponent panel = new CachedPanelComponent(overviewX, overviewY, OVERVIEW_WIDTH,
+                    OVERVIEW_HEIGHT + panelTop,
                     withTop ? Sprite.STORAGE_OVERVIEW_TOP.id() : Sprite.STORAGE_OVERVIEW.id(),
                     this::pageLayerEnabled);
-            screen.addComponent(overview);
+            panel.setHoverBlock(coveredHoverBlock);
+            screen.addComponent(panel);
+            overview = panel;
         }
         this.overviewPanel = overview;
         this.overviewBounds = overview == null ? null
@@ -1414,19 +1814,55 @@ public class StorageOverlayLayout {
 
         int buttonY = 51;
         int undoWidth = (width - NOTICE_BUTTON_GAP) / 2;
-        this.noticeUndoBounds = addPanelButton(screen, panel, x, buttonY, undoWidth, "Undo");
+        this.noticeUndoBounds = addPanelButton(screen, panel, x, buttonY, undoWidth, NOTICE_BUTTON_HEIGHT, "Undo", true);
         this.noticeDismissBounds = addPanelButton(screen, panel, x + undoWidth + NOTICE_BUTTON_GAP, buttonY,
-                width - undoWidth - NOTICE_BUTTON_GAP, "Dismiss");
+                width - undoWidth - NOTICE_BUTTON_GAP, NOTICE_BUTTON_HEIGHT, "Dismiss", true);
         addPanelText(panel, x, buttonY + NOTICE_BUTTON_HEIGHT + 5, "Ctrl+Z also undoes it.", OverlayStyle.secondaryTextColor());
     }
 
-    private Rect addPanelButton(IScreen screen, SpriteComponent panel, int x, int y, int width, String text) {
-        PageCardButtonWidget button = PageCardButtonWidget.labelled(x, y + panelTop, width, NOTICE_BUTTON_HEIGHT, text,
+    /**
+     * {@code belowTop}: y is measured from the panel's content top (below a side panel's top edge), not its own top.
+     */
+    private Rect addPanelButton(IScreen screen, SpriteComponent panel, int x, int y, int width, int height, String text,
+                                boolean belowTop) {
+        int top = y + (belowTop ? panelTop : 0);
+        PageCardButtonWidget button = PageCardButtonWidget.labelled(x, top, width, height, text,
                 OverlayStyle.titleColor(), b -> {
                 });
         button.uilib$updateParentPosition(panel.getTotalX(), panel.getTotalY());
         screen.addWidget(button);
-        return new Rect(panel.getTotalX() + x, panel.getTotalY() + y + panelTop, width, NOTICE_BUTTON_HEIGHT);
+        return new Rect(panel.getTotalX() + x, panel.getTotalY() + top, width, height);
+    }
+
+    /**
+     * Title of a short bar, and in Edit Mode with the tips closed the button that brings them back.
+     */
+    private void addBarContents(IScreen screen, SpriteComponent bar, boolean editLabel) {
+        addBarTitle(bar, editLabel ? "Edit Mode" : BAR_TITLE,
+                editLabel ? OverlayStyle.accentColor() : OverlayStyle.titleColor());
+        if (editLabel) {
+            int buttonWidth = font.width("Show tips") + 8;
+            this.hintsShowBounds = addPanelButton(screen, bar, INVENTORY_WIDTH - buttonWidth - 3,
+                    (BAR_HEIGHT - BAR_BUTTON_HEIGHT) / 2, buttonWidth, BAR_BUTTON_HEIGHT, "Show tips", false);
+        }
+    }
+
+    private void buildTopBar(IScreen screen) {
+        int x = mainBackgroundX + (mainBackgroundWidth - INVENTORY_WIDTH) / 2;
+        int y = mainBackgroundY - BAR_HEIGHT;
+        SpriteComponent bar = new SpriteComponent(x, y, INVENTORY_WIDTH, BAR_HEIGHT, Sprite.PAGE_CARD_IDLE.id());
+        screen.addComponent(bar);
+        this.topBarBounds = new Rect(x, y, INVENTORY_WIDTH, BAR_HEIGHT);
+        this.searchBarPanel = bar;
+        this.searchBoxY = y + (BAR_HEIGHT - 12) / 2;
+        addBarContents(screen, bar, editMode && spotKind == SpotKind.NONE);
+    }
+
+    private void addBarTitle(SpriteComponent panel, String text, int color) {
+        TextComponent component = new TextComponent(7, (BAR_HEIGHT - font.lineHeight) / 2 + 1, Component.literal(text), color);
+        component.updateParentPosition(panel.getTotalX(), panel.getTotalY(), panel.getWidth(), panel.getHeight());
+        component.setDrawShadow(OverlayStyle.titleShadow());
+        panel.addComponent(component);
     }
 
     private void ensureWarmupQueue() {
@@ -1440,7 +1876,8 @@ public class StorageOverlayLayout {
      */
     private void buildSearchBox(IScreen screen) {
         if (this.searchBox == null) {
-            EditBoxWidget box = new EditBoxWidget(font, 70, 1, 100, 12, Component.literal("Search"));
+            SearchBoxWidget box = new SearchBoxWidget(font, SEARCH_BOX_X, 1, SEARCH_BOX_WIDTH, SEARCH_BOX_HEIGHT,
+                    Component.literal("Search"));
             box.setValue(state.getSearchQuery());
             box.setResponder(text -> {
                 if (text.equals(this.state.getSearchQuery())) return;
@@ -1449,68 +1886,115 @@ public class StorageOverlayLayout {
             });
             this.searchBox = box;
         }
-        this.searchBox.uilib$updateParentPosition(inventoryPanel.getTotalX(), inventoryPanel.getTotalY() + panelTop);
-        screen.addWidget(this.searchBox);
+        SearchBoxWidget box = this.searchBox;
+        // The box is kept across rebuilds, so its position, size and mode are set every time.
+        box.setFloating(cornerSearch);
+        box.setX(SEARCH_BOX_X);
+        box.setY(1);
+        if (cornerSearch) {
+            fitCornerBox();
+        } else {
+            box.setWidth(SEARCH_BOX_WIDTH);
+            box.uilib$updateParentPosition(Objects.requireNonNull(searchBarPanel).getTotalX(), searchBoxY - 1);
+        }
+        screen.addWidget(box);
     }
 
     /**
-     * Buttons sit in a row to the right of the player inventory panel, or at the bottom of the panel column when it is beside the grid.
+     * The buttons this build shows, in order. Reset takes the Toolkit's place in edit mode, so the Exit/Edit button
+     * stays in the same place.
+     */
+    private List<ToolbarButton> visibleButtons() {
+        List<ToolbarButton> buttons = new ArrayList<>();
+        if (EnhancedStorageConfig.showToolkitButton && !riftContext && !editMode) buttons.add(ToolbarButton.TOOLKIT);
+        if (editMode) buttons.add(ToolbarButton.RESET);
+        if (EnhancedStorageConfig.showSettingsButton && !riftContext) buttons.add(ToolbarButton.SETTINGS);
+        if (EnhancedStorageConfig.showThemeButton && !riftContext) buttons.add(ToolbarButton.THEME);
+        // Always shown in edit mode, so the player can exit it.
+        if (EnhancedStorageConfig.showEditButton || editMode) buttons.add(ToolbarButton.EDIT);
+        if (editMode) buttons.add(ToolbarButton.SHARE);
+        return buttons;
+    }
+
+    /**
+     * Buttons sit in a row to the right of the panel in the inventory's spot (or of the top search bar), at the bottom
+     * of the panel column when that is beside the grid, or stacked in their own column beside the pages.
      */
     private void buildButtons(IScreen screen, int width, int height) {
         final int btnSize = BUTTON_SIZE;
-        final int btnGap = BUTTON_GAP;
-        boolean beside = inventoryPosition != EnhancedStorageConfig.InventoryPosition.BOTTOM;
-        final int btnY = beside
-                ? mainBackgroundY + mainBackgroundHeight - btnSize
-                : inventoryPanel.getTotalY() + 2;
-        final int rowStartX = beside
-                ? columnX
-                : inventoryPanel.getTotalX() + INVENTORY_WIDTH + 2;
-        int btnX = rowStartX;
-
-        if (EnhancedStorageConfig.showToolkitButton && !riftContext && !editMode) {
-            ToolbarButtonComponent toolkit = ToolbarButtonComponent.item(btnX, btnY, btnSize, buildToolkitIcon(),
-                    List.of(title("Open Toolkits"),
-                            hint("Left-click: Farming Toolkit"),
-                            hint("Right-click: Hunting Toolkit")));
-            this.toolkitButtonBounds = placeButton(screen, toolkit, btnX, btnY, btnSize, width, height);
-            btnX += btnSize + btnGap;
+        final int step = btnSize + BUTTON_GAP;
+        int btnX;
+        int btnY;
+        int stepX = step;
+        int stepY = 0;
+        List<ToolbarButton> buttons = visibleButtons();
+        switch (buttonSpot()) {
+            case COLUMN -> {
+                btnX = buttonColumnX();
+                btnY = mainBackgroundY;
+                stepX = 0;
+                stepY = step;
+            }
+            case TOP_BAR -> {
+                btnX = Objects.requireNonNull(topBarBounds).right() + 2;
+                btnY = mainBackgroundY - 2 - btnSize;
+            }
+            case CORNER -> {
+                Rect bar = cornerBarRect(INVENTORY_WIDTH);
+                int rowWidth = buttons.isEmpty() ? 0 : buttons.size() * step - BUTTON_GAP;
+                btnX = isLeftCorner() ? bar.x() : bar.right() - rowWidth;
+                btnY = isTopCorner() ? bar.bottom() + 2 : bar.y() - 2 - btnSize;
+            }
+            case STRIP -> {
+                if (inventoryPosition != EnhancedStorageConfig.InventoryPosition.BOTTOM) {
+                    btnX = columnX;
+                    btnY = mainBackgroundY + mainBackgroundHeight - btnSize;
+                } else {
+                    btnX = spotX + INVENTORY_WIDTH + 2;
+                    btnY = mainBackgroundY + mainBackgroundHeight + 2;
+                }
+            }
+            default -> throw new IllegalStateException();
         }
 
-        // Reset takes the Toolkit's slot in edit mode, so the Exit/Edit button stay in the same place.
-        if (editMode) {
-            ToolbarButtonComponent reset = ToolbarButtonComponent.icon(btnX, btnY, btnSize, Sprite.RESET_ICON.id(),
-                    List.of(title("Reset Layout"), hint("Choose what to restore to default")));
-            this.resetButtonBounds = placeButton(screen, reset, btnX, btnY, btnSize, width, height);
-            btnX += btnSize + btnGap;
+        if (buttonColumn()) {
+            this.buttonColumnBounds = new Rect(btnX, btnY, btnSize, buttonColumnHeight(buttons.size()));
+        } else if (buttonSpot() == ButtonSpot.TOP_BAR && !buttons.isEmpty()) {
+            this.topBarButtonsBounds = new Rect(btnX, btnY, buttons.size() * step - BUTTON_GAP, btnSize);
         }
-
-        if (EnhancedStorageConfig.showSettingsButton && !riftContext) {
-            ToolbarButtonComponent settings = ToolbarButtonComponent.icon(btnX, btnY, btnSize, Sprite.SETTINGS_ICON.id(),
-                    List.of(title("Settings")));
-            this.settingsButtonBounds = placeButton(screen, settings, btnX, btnY, btnSize, width, height);
-            btnX += btnSize + btnGap;
-        }
-
-        if (EnhancedStorageConfig.showThemeButton && !riftContext) {
-            ToolbarButtonComponent theme = ToolbarButtonComponent.icon(btnX, btnY, btnSize, Sprite.THEME_ICON.id(),
-                    List.of(title("Theme: " + OverlayStyle.displayName()), hint("Click to cycle")));
-            this.themeButtonBounds = placeButton(screen, theme, btnX, btnY, btnSize, width, height);
-            btnX += btnSize + btnGap;
-        }
-
-        // We always show the edit button in edit mode, so the player can exit it. Otherwise, only show it if the config allows.
-        if (EnhancedStorageConfig.showEditButton || editMode) {
-            ToolbarButtonComponent edit = ToolbarButtonComponent.icon(btnX, btnY, btnSize, Sprite.EDIT_ICON.id(),
-                    List.of(title(editMode ? "Exit Edit Mode" : "Edit Layout")));
-            this.editButtonBounds = placeButton(screen, edit, btnX, btnY, btnSize, width, height);
-            btnX += btnSize + btnGap;
-        }
-
-        if (editMode) {
-            ToolbarButtonComponent share = ToolbarButtonComponent.icon(btnX, btnY, btnSize, Sprite.SHARE_ICON.id(),
-                    List.of(title("Share Layout"), hint("Copy your layout or paste one")));
-            this.shareButtonBounds = placeButton(screen, share, btnX, btnY, btnSize, width, height);
+        for (ToolbarButton kind : buttons) {
+            Rect bounds = switch (kind) {
+                case TOOLKIT -> placeButton(screen, ToolbarButtonComponent.item(btnX, btnY, btnSize, buildToolkitIcon(),
+                        List.of(title("Open Toolkits"),
+                                hint("Left-click: Farming Toolkit"),
+                                hint("Right-click: Hunting Toolkit"))), btnX, btnY, btnSize, width, height);
+                case RESET ->
+                        placeButton(screen, ToolbarButtonComponent.icon(btnX, btnY, btnSize, Sprite.RESET_ICON.id(),
+                                        List.of(title("Reset Layout"), hint("Choose what to restore to default"))),
+                                btnX, btnY, btnSize, width, height);
+                case SETTINGS -> placeButton(screen, ToolbarButtonComponent.icon(btnX, btnY, btnSize,
+                        Sprite.SETTINGS_ICON.id(), List.of(title("Settings"))), btnX, btnY, btnSize, width, height);
+                case THEME ->
+                        placeButton(screen, ToolbarButtonComponent.icon(btnX, btnY, btnSize, Sprite.THEME_ICON.id(),
+                                        List.of(title("Theme: " + OverlayStyle.displayName()), hint("Click to cycle"))),
+                                btnX, btnY, btnSize, width, height);
+                case EDIT -> placeButton(screen, ToolbarButtonComponent.icon(btnX, btnY, btnSize, Sprite.EDIT_ICON.id(),
+                        List.of(title(editMode ? "Exit Edit Mode" : "Edit Layout"))), btnX, btnY, btnSize, width, height);
+                case SHARE ->
+                        placeButton(screen, ToolbarButtonComponent.icon(btnX, btnY, btnSize, Sprite.SHARE_ICON.id(),
+                                        List.of(title("Share Layout"), hint("Copy your layout or paste one"))),
+                                btnX, btnY, btnSize, width, height);
+            };
+            switch (kind) {
+                case TOOLKIT -> this.toolkitButtonBounds = bounds;
+                case RESET -> this.resetButtonBounds = bounds;
+                case SETTINGS -> this.settingsButtonBounds = bounds;
+                case THEME -> this.themeButtonBounds = bounds;
+                case EDIT -> this.editButtonBounds = bounds;
+                case SHARE -> this.shareButtonBounds = bounds;
+            }
+            btnX += stepX;
+            btnY += stepY;
         }
     }
 
@@ -1549,12 +2033,17 @@ public class StorageOverlayLayout {
         double x = event.x();
         double y = event.y();
         int button = event.button();
+        if (isOverFloating(x, y)) return handleToolbarClick(event);
+        if (isOverCenteredPage(x, y)) return false;
 
-        if ((button == InputConstants.MOUSE_BUTTON_LEFT || button == InputConstants.MOUSE_BUTTON_RIGHT) && Rect.contains(toolkitButtonBounds, x, y)) {
-            actions.sendCommand().accept(button == InputConstants.MOUSE_BUTTON_LEFT ? "farmingtoolkit" : "huntingtoolkit");
+        if (handleToolbarClick(event)) return true;
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) return false;
+
+        if (Rect.contains(hintsCloseBounds, x, y) || Rect.contains(hintsShowBounds, x, y)) {
+            hintsHidden = Rect.contains(hintsCloseBounds, x, y);
+            actions.rebuild().run();
             return true;
         }
-        if (button != InputConstants.MOUSE_BUTTON_LEFT) return false;
 
         PageCardComponent valueCard = valueButtonAt(x, y);
         if (valueCard != null) {
@@ -1572,16 +2061,29 @@ public class StorageOverlayLayout {
             edit.dismissNotice().run();
             return true;
         }
+        if (handleSectionClick(x, y)) return true;
+        return handleNavigationClick(x, y);
+    }
+
+    private boolean handleToolbarClick(MouseButtonEvent event) {
+        double x = event.x();
+        double y = event.y();
+        int button = event.button();
+        if ((button == InputConstants.MOUSE_BUTTON_LEFT || button == InputConstants.MOUSE_BUTTON_RIGHT) && Rect.contains(toolkitButtonBounds, x, y)) {
+            actions.sendCommand().accept(button == InputConstants.MOUSE_BUTTON_LEFT ? "farmingtoolkit" : "huntingtoolkit");
+            return true;
+        }
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) return false;
+
+        // Only edit mode builds these, so the live screen never reaches its no-op actions.
         if (Rect.contains(resetButtonBounds, x, y)) {
-            edit.reset().run();
+            actions.edit().reset().run();
             return true;
         }
         if (Rect.contains(shareButtonBounds, x, y)) {
-            edit.share().accept(event);
+            actions.edit().share().accept(event);
             return true;
         }
-        if (handleSectionClick(x, y)) return true;
-        if (handleNavigationClick(x, y)) return true;
         if (Rect.contains(settingsButtonBounds, x, y)) {
             actions.openSettings().run();
             return true;
@@ -1632,7 +2134,7 @@ public class StorageOverlayLayout {
                 // A page found by its name is the result, so the items aren't dimmed.
                 card.applySearch(itemMatch || !nameMatch ? query : "");
                 if (itemMatch || nameMatch) sectionMatches++;
-                if (!searching || card.isLive() || itemMatch || nameMatch) {
+                if (!searching || card.isLive() || card.isPlaceholder() || itemMatch || nameMatch) {
                     shown.add(card);
                 } else if (dim) {
                     shown.add(card);
@@ -1681,16 +2183,20 @@ public class StorageOverlayLayout {
         int contentY = 0;
         int start = 0;
         SectionHeaderComponent section = null;
+        // Where the previous row of this group placed its cells, so the group's last row can line up under them.
+        int[] aboveXs = null;
         while (start < groups.size()) {
             GridCellComponent first = groups.get(start).getFirst();
             if (first instanceof SectionEndComponent) {
                 section = null;
+                aboveXs = null;
                 start++;
                 continue;
             }
 
             if (isFillSpacer(first)) {
                 first.setWidth(0);
+                aboveXs = null;
                 start++;
                 continue;
             }
@@ -1699,6 +2205,9 @@ public class StorageOverlayLayout {
                     : RowFlow.pack(boxes, start, nextBoundary(groups, start), rowContentWidth, spacing, UNCACHED_CARD_HEIGHT);
             int end = flow == null ? start + 1 : flow.end();
             boolean endsSection = endsSectionAt(groups, end);
+            int[] shifts = flow == null ? new int[0]
+                    : spreadShifts(flow, boxes, start, endsSection, isFillSpacer(groups.get(end - 1).getFirst()), aboveXs);
+            aboveXs = flow == null ? null : unitXs(flow, shifts);
 
             int rowHeight;
             if (first instanceof SectionHeaderComponent header) {
@@ -1714,12 +2223,13 @@ public class StorageOverlayLayout {
             EmptyComponent row = new EmptyComponent(0, 0, frameWidth, rowHeight);
             for (int g = start; g < end; g++) {
                 RowFlow.Spot spot = flow == null ? null : flow.spots().get(g - start);
+                int shift = flow == null ? 0 : shifts[g - start];
                 int cellY = spot == null ? 0 : spot.y();
                 for (GridCellComponent cell : groups.get(g)) {
                     if (spot == null) {
                         cell.setX(0);
                     } else {
-                        cell.setX(contentInset + spot.x());
+                        cell.setX(contentInset + spot.x() + shift);
                         if (cell instanceof SpacerCardComponent spacer) {
                             spacer.setSlotHeight(spot.lineHeight());
                             if (spacer.isFill()) spacer.setWidth(Math.max(0, rowContentWidth - spot.x()));
@@ -1731,7 +2241,8 @@ public class StorageOverlayLayout {
                     cellY += cell.getHeight() + spacing;
 
                     // Remember the live page's row so it can be scrolled into view.
-                    if (cell instanceof PageCardComponent card && card.isLive()) {
+                    // With the open page in the middle of the screen, its spot in the list stands in for it.
+                    if (cell instanceof PageCardComponent card && (card.isLive() || card.isPlaceholder())) {
                         liveRowTop = contentY;
                         liveRowBottom = contentY + rowHeight;
                     }
@@ -1750,6 +2261,66 @@ public class StorageOverlayLayout {
         pageOverview.uilib$updateParentPosition(pageOverviewParentX, pageOverviewParentY);
         pageOverview.positionRows();
         refreshNavigation(shown);
+    }
+
+    /**
+     * How far each cell of a row moves right so that, with Borderless Pages, the row reaches both edges: the
+     * leftover width is spread evenly over the gaps between the cells side by side, and a stacked sub-area at the end
+     * moves as one. A row ended by a fill spacer keeps the normal spacing; the last row of a group lines up under the
+     * row above instead ({@link #alignShifts}), like the last line of a justified paragraph keeping to the columns.
+     */
+    private int[] spreadShifts(RowFlow.Row flow, List<RowFlow.Box> boxes, int start, boolean lastOfGroup,
+                               boolean endsWithFill, int @Nullable [] above) {
+        int count = flow.spots().size();
+        int[] shifts = new int[count];
+        if (!EnhancedStorageConfig.borderlessPages || endsWithFill) return shifts;
+        if (lastOfGroup) return above == null ? shifts : alignShifts(flow, boxes, start, above);
+        int top = flow.topCount();
+        int units = top + (count > top ? 1 : 0);
+        int extra = rowContentWidth - flow.width();
+        if (units < 2 || extra <= 0) return shifts;
+        for (int k = 0; k < count; k++) {
+            shifts[k] = extra * Math.min(k, top) / (units - 1);
+        }
+        return shifts;
+    }
+
+    /**
+     * Shifts that move each cell of a group's last row right to where the cell above it starts. A cell never moves left
+     * or onto the one before it, and the row keeps its normal spacing when lining up would push it past the edge.
+     * The stacked sub-area at the end of the row moves as one, as in {@link #spreadShifts}.
+     */
+    private int[] alignShifts(RowFlow.Row flow, List<RowFlow.Box> boxes, int start, int[] above) {
+        int count = flow.spots().size();
+        int top = flow.topCount();
+        int units = top + (count > top ? 1 : 0);
+        int[] unitShifts = new int[units];
+        int spacing = LayoutSpacing.cardSpacing();
+        int right = 0;
+        for (int u = 0; u < units; u++) {
+            int x = flow.spots().get(u).x();
+            int width = u < top ? boxes.get(start + u).width() : flow.width() - x;
+            int placed = x;
+            if (u < above.length) placed = Math.max(placed, above[u]);
+            if (u > 0) placed = Math.max(placed, right + spacing);
+            unitShifts[u] = placed - x;
+            right = placed + width;
+        }
+        int[] shifts = new int[count];
+        if (right > rowContentWidth) return shifts;
+        for (int k = 0; k < count; k++) shifts[k] = unitShifts[Math.min(k, top)];
+        return shifts;
+    }
+
+    /**
+     * Left edges of a row's cells side by side, then of its stacked sub-area, after the shifts.
+     */
+    private static int[] unitXs(RowFlow.Row flow, int[] shifts) {
+        int count = flow.spots().size();
+        int top = flow.topCount();
+        int[] xs = new int[top + (count > top ? 1 : 0)];
+        for (int u = 0; u < xs.length; u++) xs[u] = flow.spots().get(u).x() + shifts[u];
+        return xs;
     }
 
     /**
@@ -1802,6 +2373,7 @@ public class StorageOverlayLayout {
      * Scrolls the navigation list or the page grid under the cursor, honouring Invert Scroll Direction.
      */
     public boolean scrollPanels(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (isOverCenteredPage(mouseX, mouseY) || isOverFloating(mouseX, mouseY)) return true;
         double ownScrollY = EnhancedStorageConfig.invertScrollDirection ? -scrollY : scrollY;
         if (navigationList != null && Rect.contains(navigationBounds, mouseX, mouseY)
                 && navigationList.mouseScrolled(mouseX, mouseY, scrollX, ownScrollY)) {
@@ -1876,7 +2448,7 @@ public class StorageOverlayLayout {
     private void paintSectionFrames(GuiGraphicsExtractor graphics) {
         for (SectionFrame frame : sectionFrames) {
             Rect r = frame.bounds();
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Sprite.SECTION_FRAME.id(),
+            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, OverlayStyle.sectionFrame(),
                     r.x(), r.y(), r.width(), r.height());
         }
     }
@@ -1951,6 +2523,7 @@ public class StorageOverlayLayout {
     }
 
     public void extractOverlayTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        if (isOverCenteredPage(mouseX, mouseY) || isOverFloating(mouseX, mouseY)) return;
         PageCardComponent valueCard = valueButtonAt(mouseX, mouseY);
         if (valueCard != null) {
             graphics.requestCursor(CursorTypes.POINTING_HAND);
@@ -2039,6 +2612,7 @@ public class StorageOverlayLayout {
     }
 
     public ItemStack hoveredCachedStack(double x, double y) {
+        if (isOverCenteredPage(x, y) || isOverFloating(x, y)) return ItemStack.EMPTY;
         if (!Rect.contains(getPageOverviewBounds(), x, y)) return ItemStack.EMPTY;
         for (PageCardComponent card : visibleCards) {
             if (card.bounds().contains(x, y)) return card.stackAt(x, y);
@@ -2158,8 +2732,8 @@ public class StorageOverlayLayout {
         int textY = (rowHeight - font.lineHeight) / 2 + 20;
 
         TruncatedTextComponent emptyText = new TruncatedTextComponent(
-                textX, textY, rowContentWidth - textX, message, OverlayStyle.titleColor());
-        emptyText.setDrawShadow(OverlayStyle.titleShadow());
+                textX, textY, rowContentWidth - textX, message, OverlayStyle.bareTitleColor());
+        emptyText.setDrawShadow(OverlayStyle.bareTextShadow());
 
         EmptyComponent emptyRow = new EmptyComponent(0, 0, rowContentWidth, rowHeight);
         emptyRow.addComponent(emptyText);
@@ -2229,6 +2803,18 @@ public class StorageOverlayLayout {
         public String label() {
             return label;
         }
+    }
+
+    private enum SpotKind {
+        INVENTORY, HINTS, BAR, NONE
+    }
+
+    private enum ButtonSpot {
+        STRIP, TOP_BAR, CORNER, COLUMN
+    }
+
+    private enum ToolbarButton {
+        TOOLKIT, RESET, SETTINGS, THEME, EDIT, SHARE
     }
 
     private record Hint(String action, String result) {

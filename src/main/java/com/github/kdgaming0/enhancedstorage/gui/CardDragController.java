@@ -170,8 +170,10 @@ final class CardDragController {
             layout.setDraggedSection(header);
         }
         if (name != null) {
-            TextComponent title = new TextComponent(0, 0, Component.literal(TextUtils.colorCodes(name)), OverlayStyle.titleColor());
-            title.setDrawShadow(OverlayStyle.titleShadow());
+            boolean bare = cell instanceof SectionHeaderComponent;
+            TextComponent title = new TextComponent(0, 0, Component.literal(TextUtils.colorCodes(name)),
+                    bare ? OverlayStyle.bareTitleColor() : OverlayStyle.titleColor());
+            title.setDrawShadow(bare ? OverlayStyle.bareTextShadow() : OverlayStyle.titleShadow());
             title.updateParentPosition(0, 0, screenWidth, screenHeight);
             this.ghostTitle = title;
         }
@@ -375,10 +377,12 @@ final class CardDragController {
         int ghostColor = ARGB.white(GHOST_ALPHA);
         if (cell instanceof SectionHeaderComponent) {
             // Frame plus the strip inside its 2 px border, as the collapsed bar draws it.
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Sprite.SECTION_FRAME.id(),
+            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, OverlayStyle.sectionFrame(),
                     ghostX, ghostY, slot.width(), slot.height(), ghostColor);
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Sprite.SECTION_HEADER.id(),
-                    ghostX + 2, ghostY + 2, slot.width() - 4, slot.height() - 4, ghostColor);
+            if (OverlayStyle.sectionHeaderBar()) {
+                graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Sprite.SECTION_HEADER.id(),
+                        ghostX + 2, ghostY + 2, slot.width() - 4, slot.height() - 4, ghostColor);
+            }
         } else {
             Identifier ghostSprite = cell instanceof SpacerCardComponent ? Sprite.PAGE_SPACER.id() : Sprite.PAGE_CARD_IDLE.id();
             graphics.blitSprite(RenderPipelines.GUI_TEXTURED, ghostSprite,

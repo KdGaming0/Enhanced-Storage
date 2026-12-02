@@ -58,8 +58,11 @@ public final class LayoutSpacing {
     // Shows Side Panel Gap (Horizontal) only while something sits beside the pages for it to space out.
     private static void syncPanelsBesidePages() {
         EnhancedStorageConfig.setPanelsBesidePages(
-                EnhancedStorageConfig.inventoryPosition != EnhancedStorageConfig.InventoryPosition.BOTTOM
-                        || EnhancedStorageConfig.navigationPanel != EnhancedStorageConfig.NavigationPanelSide.DISABLED);
+                EnhancedStorageConfig.inventoryPosition == EnhancedStorageConfig.InventoryPosition.LEFT
+                        || EnhancedStorageConfig.inventoryPosition == EnhancedStorageConfig.InventoryPosition.RIGHT
+                        || EnhancedStorageConfig.navigationPanel != EnhancedStorageConfig.NavigationPanelSide.DISABLED
+                        || (EnhancedStorageConfig.inventoryPosition == EnhancedStorageConfig.InventoryPosition.HIDDEN
+                        && EnhancedStorageConfig.buttonPosition != EnhancedStorageConfig.ButtonPosition.BESIDE_SEARCH_BAR));
     }
 
     private static @Nullable Preset preset() {

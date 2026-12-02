@@ -39,6 +39,7 @@ public class PageViewport extends ScrollContainerWidget {
     private Supplier<?> layerInputs = () -> null;
     // The animated items left out of the current layer.
     private LayerItems layerItems = LayerItems.NONE;
+    private HoverBlock hoverBlock = HoverBlock.NONE;
 
     public PageViewport(int width, int height, int rowSpacing, DoubleConsumer scrollListener) {
         super(width, height, rowSpacing);
@@ -82,6 +83,13 @@ public class PageViewport extends ScrollContainerWidget {
         this.layerInputs = inputs;
     }
 
+    /**
+     * Area drawn over the viewport later in the frame, where its cells and scrollbar must not react to the mouse.
+     */
+    public void setHoverBlock(HoverBlock hoverBlock) {
+        this.hoverBlock = hoverBlock;
+    }
+
     @Override
     public boolean isMouseOver(double x, double y) {
         // Only claim the scrollbar in automatic (getChildAt) dispatch. Everything else falls through so container slot logic can run.
@@ -90,6 +98,7 @@ public class PageViewport extends ScrollContainerWidget {
 
     @Override
     public boolean mouseClicked(@NonNull MouseButtonEvent event, boolean doubleClick) {
+        if (hoverBlock.blocks((int) event.x(), (int) event.y())) return false;
         if (updateScrolling(event)) return true;
         if (event.x() < getX() || event.x() >= getX() + getWidth()
                 || event.y() < getY() || event.y() >= getY() + getHeight()) {
@@ -127,6 +136,10 @@ public class PageViewport extends ScrollContainerWidget {
 
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+        if (hoverBlock.blocks(mouseX, mouseY)) {
+            mouseX = PageLayerCache.OFFSCREEN_MOUSE;
+            mouseY = PageLayerCache.OFFSCREEN_MOUSE;
+        }
         guiGraphics.enableScissor(this.getX(), this.getY(),
                 this.getX() + this.getWidth(), this.getY() + this.getHeight());
 

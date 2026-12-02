@@ -222,7 +222,7 @@ public final class PageLayerCache {
 
     //~ if >=26.2 'factory, GpuBufferSlice fogBuffer)' -> 'factory)' {
     private void render(GuiRenderState screenState, Function<GuiRenderState, GuiRenderer> factory, GpuBufferSlice fogBuffer) {
-    //~}
+        //~}
         if (pendingExtractor == null) {
             if ((renderer != null || target != null) && Util.getMillis() - lastUsed > RELEASE_AFTER_IDLE_MS) release();
             return;

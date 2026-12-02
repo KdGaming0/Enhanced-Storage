@@ -33,7 +33,7 @@ import java.lang.reflect.Method;
  */
 public final class SkyOceanCompat {
 
-    public enum Side { NONE, LEFT, RIGHT }
+    public enum Side {NONE, LEFT, RIGHT}
 
     private static final boolean LOADED = FabricLoader.getInstance().isModLoaded("skyocean");
 
@@ -44,11 +44,17 @@ public final class SkyOceanCompat {
     private static final String INIT_EVENT = "tech.thatgravyboat.skyblockapi.api.events.screen.ScreenInitializedEvent";
     private static final String CATHARSIS_ELEMENT = "skyocean:crafthelper";
 
-    /** The panel's background adds 14px on each side of its content; SkyOcean subtracts this from the gap. */
+    /**
+     * The panel's background adds 14px on each side of its content; SkyOcean subtracts this from the gap.
+     */
     private static final int BACKGROUND_PADDING = 28;
-    /** SkyOcean's minimum content width. */
+    /**
+     * SkyOcean's minimum content width.
+     */
     private static final int MIN_CONTENT_WIDTH = 50;
-    /** The panel (with its margin) never takes more than this share of the screen width. */
+    /**
+     * The panel (with its margin) never takes more than this share of the screen width.
+     */
     private static final double MAX_SCREEN_SHARE = 0.25;
 
     private static boolean resolved;

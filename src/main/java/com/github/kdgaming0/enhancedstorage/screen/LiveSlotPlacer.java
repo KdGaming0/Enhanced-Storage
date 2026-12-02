@@ -67,7 +67,8 @@ final class LiveSlotPlacer {
     }
 
     /**
-     * Screen-space page viewport from the last sync, or null on the storage index page.
+     * Screen-space area the open page's slots are clipped to (the page grid, or the centered page) from the last sync,
+     * or null on the storage index page.
      */
     @Nullable
     Rect viewport() {
@@ -93,7 +94,8 @@ final class LiveSlotPlacer {
     }
 
     private void placePageSlots(int offX, int offY) {
-        Rect view = layout.getPageOverviewBounds();
+        // The page grid, or the centered page when the open page is shown in the middle of the screen.
+        Rect view = layout.getOpenPageClip();
         if (view == null) return;
         this.viewport = view;
 
@@ -161,15 +163,19 @@ final class LiveSlotPlacer {
     }
 
     private void placePlayerSlots(int offX, int offY) {
-        SpriteComponent inventory = layout.getInventoryPanel();
-        if (inventory == null) return;
+        SpriteComponent inventory = layout.getPlayerInventoryPanel();
+        int base = MenuLayout.containerSlots(menu);
+        if (inventory == null) {
+            // Inventory hidden until a page is open.
+            for (int i = 0; i < MenuLayout.PLAYER_SLOTS; i++) park(menu.slots.get(base + i));
+            return;
+        }
 
         // Offsets follow the vanilla inventory texture: 3 main rows, then a gap, then the hotbar.
         int invX = inventory.getTotalX() + 8;
-        int mainY = inventory.getTotalY() + layout.getPanelContentTop() + 15;
+        int mainY = inventory.getTotalY() + layout.getPlayerInventoryContentTop() + 15;
         int hotbarY = mainY + 3 * SLOT_SIZE + 4;
 
-        int base = MenuLayout.containerSlots(menu);
         for (int i = 0; i < MenuLayout.PLAYER_SLOTS; i++) {
             Slot slot = menu.slots.get(base + i);
             int y = i < 27 ? mainY + (i / 9) * SLOT_SIZE : hotbarY;

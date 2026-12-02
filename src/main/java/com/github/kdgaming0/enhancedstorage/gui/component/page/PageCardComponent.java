@@ -60,6 +60,7 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
     private final int slotSize;
     private final boolean cached;
     private final boolean live;
+    private final Mode mode;
     private final List<ItemStack> items;
     private final List<StorageSlotComponent> slots = new ArrayList<>();
     private final TextComponent pageTitle;
@@ -80,7 +81,24 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
                              int cardBorder, EnhancedStorageConfig.PageTitleStyle titleStyle,
                              int slotsAcross, int slotSize, boolean itemTooltips,
                              Consumer<StorageKey> onClick) {
+        this(x, y, width, height, key, state, items, slotCount, cached, live, clickable, cardBorder, titleStyle,
+                slotsAcross, slotSize, itemTooltips, onClick, Mode.NORMAL);
+    }
+
+    /**
+     * @param mode {@link Mode#CENTERED} for the open page shown in the middle of the screen (pass {@code live}),
+     *             {@link Mode#PLACEHOLDER} for the spot it left in the list (pass neither {@code live} nor {@code cached})
+     */
+    public PageCardComponent(int x, int y, int width, int height,
+                             StorageKey key,
+                             StorageOverlayState state,
+                             List<ItemStack> items, int slotCount,
+                             boolean cached, boolean live, boolean clickable,
+                             int cardBorder, EnhancedStorageConfig.PageTitleStyle titleStyle,
+                             int slotsAcross, int slotSize, boolean itemTooltips,
+                             Consumer<StorageKey> onClick, Mode mode) {
         super(x, y, width, height);
+        this.mode = mode;
         this.slotsAcross = slotsAcross;
         this.slotSize = slotSize;
         this.slotGridX = cardBorder;
@@ -91,8 +109,12 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
         this.live = live;
         this.items = items;
 
-        if (live) {
-            SpriteComponent background = new SpriteComponent(0, 0, width, height, Sprite.PAGE_CARD_ACTIVE.id());
+        if (mode == Mode.PLACEHOLDER) {
+            this.addComponent(new SpriteComponent(0, 0, width, height, Sprite.PAGE_SPACER.id()));
+            this.button = null;
+        } else if (live) {
+            Identifier sprite = mode == Mode.CENTERED ? Sprite.PAGE_CARD_OPEN.id() : Sprite.PAGE_CARD_ACTIVE.id();
+            SpriteComponent background = new SpriteComponent(0, 0, width, height, sprite);
             this.addComponent(background);
             this.button = null;
         } else {
@@ -167,7 +189,7 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
                 emptyLabel.setDrawShadow(OverlayStyle.titleShadow());
                 this.addComponent(emptyLabel);
             }
-        } else {
+        } else if (mode != Mode.PLACEHOLDER) {
             Component label = Component.literal(clickable ? "Click To Open" : "Not Cached");
             int textX = (width - font.width(label)) / 2;
             int textY = (height - font.lineHeight) / 2;
@@ -201,7 +223,9 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
     }
 
     private void addSlotGrid(int x, int y, int width, int height) {
-        Identifier sprite = slotSize == StorageOverlayLayout.SLOT_SIZE ? Sprite.STORAGE_SLOT.id() : Sprite.STORAGE_SLOT_SMALL.id();
+        Sprite slots = slotSize == StorageOverlayLayout.SLOT_SIZE ? Sprite.STORAGE_SLOT : Sprite.STORAGE_SLOT_SMALL;
+        // The centered page is drawn over the list, so it must not be see-through.
+        Identifier sprite = mode == Mode.CENTERED ? slots.opaqueId() : slots.id();
         this.addComponent(new SpriteComponent(x, y, width, height, sprite));
     }
 
@@ -228,6 +252,10 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
 
     public boolean isLive() {
         return live;
+    }
+
+    public boolean isPlaceholder() {
+        return mode == Mode.PLACEHOLDER;
     }
 
     @Override
@@ -400,5 +428,9 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
 
     @Override
     public void extractRenderState(@NonNull GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick, int parentWidth, int parentHeight) {
+    }
+
+    public enum Mode {
+        NORMAL, CENTERED, PLACEHOLDER
     }
 }

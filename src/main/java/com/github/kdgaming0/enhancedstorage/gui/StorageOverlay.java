@@ -149,8 +149,16 @@ public class StorageOverlay extends AbstractScreen {
         layout.setEditNotice(notice != null ? new StorageOverlayLayout.EditNotice(notice, noticeDetail) : null);
         layout.build(this, this.font, this.width, this.height, state, null, 0, actions);
 
+        PaintLayerComponent floating = new PaintLayerComponent(this.width, this.height, (graphics, mouseX, mouseY) -> {
+            if (!layout.hasFloating()) return;
+            graphics.nextStratum();
+            layout.extractFloating(graphics, mouseX, mouseY, 0);
+        });
+        floating.updateParentPosition(0, 0, this.width, this.height);
+        addComponent(floating);
+
         if (editMode) {
-            sectionLabel = new TextComponent(0, 0, Component.literal(ADD_SECTION_TEXT), OverlayStyle.accentColor());
+            sectionLabel = new TextComponent(0, 0, Component.literal(ADD_SECTION_TEXT), OverlayStyle.bareAccentColor());
             sectionLabel.setDrawShadow(true);
             sectionLabel.updateParentPosition(0, 0, this.width, this.height);
 
@@ -292,8 +300,14 @@ public class StorageOverlay extends AbstractScreen {
         }
 
         if (layout.handleButtonClick(event)) return true;
+        if (layout.isOverFloating(event.x(), event.y())) {
+            var box = layout.getSearchBox();
+            if (box != null && box.isMouseOver(event.x(), event.y())) return super.mouseClicked(event, doubleClick);
+            return true;
+        }
 
-        if (editMode && event.button() == InputConstants.MOUSE_BUTTON_RIGHT && openSpacerMenu(event.x(), event.y())) return true;
+        if (editMode && event.button() == InputConstants.MOUSE_BUTTON_RIGHT && openSpacerMenu(event.x(), event.y()))
+            return true;
 
         if (editMode && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             StorageOverlayLayout.SectionSlot slot = endedRename ? null : layout.sectionSlotAt(event.x(), event.y());

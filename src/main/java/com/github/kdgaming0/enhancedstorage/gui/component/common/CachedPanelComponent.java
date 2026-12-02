@@ -6,6 +6,7 @@ import com.github.kdgaming0.enhancedstorage.gui.component.page.TooltipItemCompon
 import com.github.kdgaming0.enhancedstorage.gui.layer.LayerItems;
 import com.github.kdgaming0.enhancedstorage.gui.layer.LayerRefresh;
 import com.github.kdgaming0.enhancedstorage.gui.layer.PageLayerCache;
+import com.github.kdgaming0.enhancedstorage.gui.layout.HoverBlock;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2f;
@@ -26,10 +27,15 @@ public class CachedPanelComponent extends SpriteComponent {
     private final LayerRefresh layerRefresh = new LayerRefresh();
     // The animated items left out of the current layer.
     private LayerItems layerItems = LayerItems.NONE;
+    private HoverBlock hoverBlock = HoverBlock.NONE;
 
     public CachedPanelComponent(int x, int y, int width, int height, Identifier spriteLocation, BooleanSupplier enabled) {
         super(x, y, width, height, spriteLocation);
         this.enabled = enabled;
+    }
+
+    public void setHoverBlock(HoverBlock hoverBlock) {
+        this.hoverBlock = hoverBlock;
     }
 
     @Override
@@ -56,7 +62,7 @@ public class CachedPanelComponent extends SpriteComponent {
 
         pages.blit(graphics, x, y, x + getWidth(), y + getHeight());
         layerItems.extract(graphics, x, y, x + getWidth(), y + getHeight(), null);
-        if (mouseX >= x && mouseX < x + getWidth() && mouseY >= y && mouseY < y + getHeight()) {
+        if (!hoverBlock.blocks(mouseX, mouseY) && mouseX >= x && mouseX < x + getWidth() && mouseY >= y && mouseY < y + getHeight()) {
             for (IComponent component : getComponents()) {
                 if (component instanceof TooltipItemComponent item) item.extractTooltip(graphics, mouseX, mouseY);
             }

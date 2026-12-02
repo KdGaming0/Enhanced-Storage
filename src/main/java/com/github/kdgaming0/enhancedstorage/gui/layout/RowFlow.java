@@ -42,7 +42,7 @@ public final class RowFlow {
                     int height = Math.max(tallest, area.height());
                     List<Spot> spots = topLine(xs, height);
                     spots.addAll(area.spots());
-                    return new Row(area.end(), x + area.width(), height, spots);
+                    return new Row(area.end(), x + area.width(), height, spots, xs.size());
                 }
             }
 
@@ -53,7 +53,7 @@ public final class RowFlow {
             tallest = Math.max(tallest, box.height());
         }
         int height = tallest > 0 ? tallest : emptyHeight;
-        return new Row(i, used, height, topLine(xs, height));
+        return new Row(i, used, height, topLine(xs, height), xs.size());
     }
 
     // Only a shorter page can start a sub-area; fillArea decides whether stacking is worth it.
@@ -138,9 +138,10 @@ public final class RowFlow {
     }
 
     /**
-     * Covers cells [start, end) of the input; spots are in the same order.
+     * Covers cells [start, end) of the input; spots are in the same order. The first {@code topCount} spots are the
+     * cells side by side; any after them are in the stacked sub-area at the end of the row.
      */
-    public record Row(int end, int width, int height, List<Spot> spots) {
+    public record Row(int end, int width, int height, List<Spot> spots, int topCount) {
     }
 
     private record Area(int end, int width, int height, List<Spot> spots) {

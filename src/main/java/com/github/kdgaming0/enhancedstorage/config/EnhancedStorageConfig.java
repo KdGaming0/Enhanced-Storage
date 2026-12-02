@@ -28,8 +28,36 @@ public class EnhancedStorageConfig extends MidnightConfig {
 
     // --- Interface ---
 
+    @Comment(category = CATEGORY_INTERFACE, centered = true)
+    public static Comment sectionPanels;
+
+    @Entry(category = CATEGORY_INTERFACE)
+    public static boolean openPageInCenter = false;
+
     @Entry(category = CATEGORY_INTERFACE)
     public static boolean showStorageOverviewCard = true;
+
+    @Entry(category = CATEGORY_INTERFACE)
+    public static NavigationPanelSide navigationPanel = NavigationPanelSide.DISABLED;
+
+    @Entry(category = CATEGORY_INTERFACE)
+    public static OverlayCentering overlayCentering = OverlayCentering.WHOLE_WHEN_SIDE;
+
+    @Entry(category = CATEGORY_INTERFACE)
+    public static SearchBarPosition searchBarPosition = SearchBarPosition.BOTTOM;
+
+    @Entry(category = CATEGORY_INTERFACE)
+    public static InventoryPosition inventoryPosition = InventoryPosition.BOTTOM;
+
+    @Condition(requiredOption = "inventoryPosition", requiredValue = "HIDDEN")
+    @Entry(category = CATEGORY_INTERFACE)
+    public static ButtonPosition buttonPosition = ButtonPosition.BESIDE_SEARCH_BAR;
+
+    @Comment(category = CATEGORY_INTERFACE)
+    public static Comment spacerButtons;
+
+    @Comment(category = CATEGORY_INTERFACE, centered = true)
+    public static Comment sectionButtons;
 
     @Entry(category = CATEGORY_INTERFACE)
     public static boolean showToolkitButton = true;
@@ -43,14 +71,11 @@ public class EnhancedStorageConfig extends MidnightConfig {
     @Entry(category = CATEGORY_INTERFACE)
     public static boolean showEditButton = true;
 
-    @Entry(category = CATEGORY_INTERFACE)
-    public static NavigationPanelSide navigationPanel = NavigationPanelSide.DISABLED;
+    @Comment(category = CATEGORY_INTERFACE)
+    public static Comment spacerPageLook;
 
-    @Entry(category = CATEGORY_INTERFACE)
-    public static InventoryPosition inventoryPosition = InventoryPosition.BOTTOM;
-
-    @Entry(category = CATEGORY_INTERFACE)
-    public static OverlayCentering overlayCentering = OverlayCentering.WHOLE_WHEN_SIDE;
+    @Comment(category = CATEGORY_INTERFACE, centered = true)
+    public static Comment sectionPageLook;
 
     @Entry(category = CATEGORY_INTERFACE)
     public static PageTitleStyle pageTitleStyle = PageTitleStyle.NORMAL;
@@ -95,11 +120,15 @@ public class EnhancedStorageConfig extends MidnightConfig {
     @Comment(category = CATEGORY_LAYOUT, centered = true)
     public static Comment sectionPages;
 
-    @Entry(category = CATEGORY_LAYOUT, isSlider = true, min = 0, max = 10, precision = 1)
-    public static int maxPagePerRow = 3;
-
     @Entry(category = CATEGORY_LAYOUT, isSlider = true, min = 2, max = 18, precision = 1)
     public static int pageWidth = 9;
+
+    @Entry(category = CATEGORY_LAYOUT)
+    public static boolean borderlessPages = false;
+
+    @Condition(requiredOption = "borderlessPages", requiredValue = "false")
+    @Entry(category = CATEGORY_LAYOUT, isSlider = true, min = 0, max = 10, precision = 1)
+    public static int maxPagePerRow = 3;
 
     // Custom spacing: only shown while Layout Density is Custom; the presets supply these values otherwise (see LayoutSpacing).
 
@@ -135,8 +164,8 @@ public class EnhancedStorageConfig extends MidnightConfig {
     @Entry(category = CATEGORY_LAYOUT, isSlider = true, min = 0, max = 10, precision = 1)
     public static int scrollbarGap = 4;
 
-    // Not a setting: LayoutSpacing keeps it equal to "the inventory or the navigation panel sits beside the pages", so
-    // Side Panel Gap (Horizontal) can be shown for either. MidnightLib conditions must all match and only see listed
+    // Not a setting: LayoutSpacing keeps it equal to "the inventory, the navigation panel or the button column sits beside
+    // the pages", so Side Panel Gap (Horizontal) can be shown for any of them. MidnightLib conditions must all match and only see listed
     // entries, so this is a real entry whose own condition can never match, which keeps it off the screen.
     @Condition(requiredOption = "layoutDensity", requiredValue = "NEVER")
     @Entry(category = CATEGORY_LAYOUT)
@@ -196,6 +225,9 @@ public class EnhancedStorageConfig extends MidnightConfig {
 
     // --- Search ---
 
+    @Comment(category = CATEGORY_SEARCH, centered = true)
+    public static Comment sectionSearching;
+
     @Entry(category = CATEGORY_SEARCH)
     public static SearchMode searchMode = SearchMode.FILTER;
 
@@ -237,6 +269,9 @@ public class EnhancedStorageConfig extends MidnightConfig {
 
     // --- Scrolling & Navigation ---
 
+    @Comment(category = CATEGORY_NAVIGATION, centered = true)
+    public static Comment sectionScrolling;
+
     @Entry(category = CATEGORY_NAVIGATION)
     public static AutoScrollMode autoScrollToOpenPage = AutoScrollMode.IF_PARTLY_HIDDEN;
 
@@ -247,13 +282,19 @@ public class EnhancedStorageConfig extends MidnightConfig {
     public static boolean invertScrollDirection = false;
 
     @Entry(category = CATEGORY_NAVIGATION)
+    public static boolean rememberScrollOnReopen = false;
+
+    @Comment(category = CATEGORY_NAVIGATION)
+    public static Comment spacerPageSwitching;
+
+    @Comment(category = CATEGORY_NAVIGATION, centered = true)
+    public static Comment sectionPageSwitching;
+
+    @Entry(category = CATEGORY_NAVIGATION)
     public static boolean wasdPageNavigation = false;
 
     @Entry(category = CATEGORY_NAVIGATION)
     public static boolean openFirstPageOnExpand = false;
-
-    @Entry(category = CATEGORY_NAVIGATION)
-    public static boolean rememberScrollOnReopen = false;
 
     @Entry(category = CATEGORY_NAVIGATION)
     public static boolean saveCursorPosition = true;
@@ -343,7 +384,16 @@ public class EnhancedStorageConfig extends MidnightConfig {
     }
 
     public enum InventoryPosition {
-        BOTTOM, LEFT, RIGHT
+        BOTTOM, LEFT, RIGHT, HIDDEN
+    }
+
+    public enum SearchBarPosition {
+        // In the inventory panel; with Hide, where there is none, at the top.
+        BOTTOM, TOP, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT
+    }
+
+    public enum ButtonPosition {
+        BESIDE_SEARCH_BAR, LEFT_COLUMN, RIGHT_COLUMN
     }
 
     public enum OverlayCentering {

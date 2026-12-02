@@ -127,12 +127,57 @@ public final class OverlayStyle {
         return !isLight();
     }
 
+    public static boolean bareTextShadow() {
+        return titleShadow() || EnhancedStorageConfig.borderlessPages;
+    }
+
+    public static int bareTitleColor() {
+        return EnhancedStorageConfig.borderlessPages ? DARK_NORMAL : titleColor();
+    }
+
+    public static int bareAccentColor() {
+        return EnhancedStorageConfig.borderlessPages ? DARK_ACCENT : accentColor();
+    }
+
+    public static int bareIconColor() {
+        return EnhancedStorageConfig.borderlessPages ? DARK_NORMAL : iconColor();
+    }
+
+    public static int bareIconHoverColor() {
+        return EnhancedStorageConfig.borderlessPages ? DARK_STRONG : iconHoverColor();
+    }
+
+    public static int bareDangerColor() {
+        return EnhancedStorageConfig.borderlessPages ? DARK_DANGER : dangerColor();
+    }
+
     public static int titleHoverFill() {
         return byTheme(LIGHT_HOVER_FILL, DARK_HOVER_FILL);
     }
 
+    public static Identifier sectionFrame() {
+        return (EnhancedStorageConfig.borderlessPages ? Sprite.SECTION_OUTLINE : Sprite.SECTION_FRAME).id();
+    }
+
+    public static boolean sectionHeaderBar() {
+        return !EnhancedStorageConfig.borderlessPages;
+    }
+
     public static void blitIcon(GuiGraphicsExtractor graphics, Identifier sprite, int x, int y, int width, int height, int color) {
-        if (!isLight()) {
+        blitIcon(graphics, sprite, x, y, width, height, color, !isLight());
+    }
+
+    /**
+     * An icon over the overlay's own background (group headers), shadowed like {@link #bareTextShadow}; give it a
+     * {@code bare...} colour.
+     */
+    public static void blitBareIcon(GuiGraphicsExtractor graphics, Identifier sprite, int x, int y, int width, int height, int color) {
+        blitIcon(graphics, sprite, x, y, width, height, color, bareTextShadow());
+    }
+
+    private static void blitIcon(GuiGraphicsExtractor graphics, Identifier sprite, int x, int y, int width, int height,
+                                 int color, boolean shadowed) {
+        if (shadowed) {
             int shadow = (color & 0xFF000000) | ICON_SHADOW_RGB;
             graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x + 1, y + 1, width, height, shadow);
         }
@@ -167,9 +212,11 @@ public final class OverlayStyle {
         PAGE_CARD_IDLE(themed("page/page_card_idle")),
         PAGE_CARD_ACTIVE(themed("page/page_card_active")),
         PAGE_CARD_HOVER(themed("page/page_card_hover")),
+        PAGE_CARD_OPEN(opaque("page/page_card_open")),
         PAGE_SPACER(themed("page/page_spacer")),
         SECTION_FRAME(themed("section/section_frame")),
         SECTION_HEADER(themed("section/section_header")),
+        SECTION_OUTLINE(themed("section/section_outline")),
         SECTION_EXPAND_ARROW(fixed("common/section_expand_arrow")),
         SECTION_COLLAPSE_ARROW(fixed("common/section_collapse_arrow")),
         SECTION_TRASH(fixed("common/section_trash")),
@@ -211,6 +258,13 @@ public final class OverlayStyle {
             return variants("light/" + name, "dark/" + name + "_dark", "transparent/" + name + "_trans");
         }
 
+        /**
+         * Light and dark variants only; the Transparent theme uses the dark one.
+         */
+        private static Identifier[] opaque(String name) {
+            return variants("light/" + name, "dark/" + name + "_dark", "dark/" + name + "_dark");
+        }
+
         private static Identifier[] fixed(String path) {
             return variants(path, path, path);
         }
@@ -228,6 +282,14 @@ public final class OverlayStyle {
                 case DARK -> dark;
                 case TRANSPARENT -> transparent;
             };
+        }
+
+        /**
+         * Like {@link #id()}, but the dark variant in the Transparent theme, for panels drawn over other parts of the
+         * overlay that must not show through.
+         */
+        public Identifier opaqueId() {
+            return current() == BackgroundType.LIGHT ? light : dark;
         }
     }
 }

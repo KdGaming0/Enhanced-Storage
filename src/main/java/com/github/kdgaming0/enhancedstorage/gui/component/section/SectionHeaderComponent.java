@@ -76,13 +76,13 @@ public class SectionHeaderComponent extends GridCellComponent implements LiveCel
 
         this.stats = pages + (pages == 1 ? " page" : " pages") + " · " + freeSlots
                 + (freeSlots == 1 ? " empty slot" : " empty slots");
-        this.statsText = new TextComponent(0, TEXT_Y, Component.literal(stats), OverlayStyle.titleColor());
-        statsText.setDrawShadow(OverlayStyle.titleShadow());
+        this.statsText = new TextComponent(0, TEXT_Y, Component.literal(stats), OverlayStyle.bareTitleColor());
+        statsText.setDrawShadow(OverlayStyle.bareTextShadow());
         addComponent(statsText);
 
         this.name = TextUtils.colorCodes(entry.name());
-        this.nameText = new TruncatedTextComponent(nameX, TEXT_Y, 0, Component.literal(name), OverlayStyle.titleColor());
-        nameText.setDrawShadow(OverlayStyle.titleShadow());
+        this.nameText = new TruncatedTextComponent(nameX, TEXT_Y, 0, Component.literal(name), OverlayStyle.bareTitleColor());
+        nameText.setDrawShadow(OverlayStyle.bareTextShadow());
         addComponent(nameText);
         layoutText(stats);
     }
@@ -190,18 +190,20 @@ public class SectionHeaderComponent extends GridCellComponent implements LiveCel
 
         int x = getTotalX();
         int y = getTotalY();
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Sprite.SECTION_HEADER.id(),
-                x + BORDER, y + BORDER, getWidth() - BORDER * 2, open ? STRIP_OPEN : STRIP_CLOSED);
+        if (OverlayStyle.sectionHeaderBar()) {
+            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Sprite.SECTION_HEADER.id(),
+                    x + BORDER, y + BORDER, getWidth() - BORDER * 2, open ? STRIP_OPEN : STRIP_CLOSED);
+        }
         if (editMode) {
             drawIcon(graphics, Sprite.SECTION_GRIP.id(), gripX,
-                    isOverGrip(mouseX, mouseY) ? OverlayStyle.iconHoverColor() : OverlayStyle.iconColor());
+                    isOverGrip(mouseX, mouseY) ? OverlayStyle.bareIconHoverColor() : OverlayStyle.bareIconColor());
             drawIcon(graphics, Sprite.SECTION_TRASH.id(), trashX,
-                    isOverTrash(mouseX, mouseY) ? OverlayStyle.dangerColor() : OverlayStyle.iconColor());
+                    isOverTrash(mouseX, mouseY) ? OverlayStyle.bareDangerColor() : OverlayStyle.bareIconColor());
         }
         // Update the arrow icon based on the current state.
         boolean showCollapsed = entry.collapsed() && !openForDrag;
         drawIcon(graphics, showCollapsed ? Sprite.SECTION_COLLAPSE_ARROW.id() : Sprite.SECTION_EXPAND_ARROW.id(), arrowX,
-                OverlayStyle.iconColor());
+                OverlayStyle.bareIconColor());
 
         for (IComponent component : getComponents()) {
             if (component == nameText && nameEditor != null) continue;
@@ -213,7 +215,8 @@ public class SectionHeaderComponent extends GridCellComponent implements LiveCel
     }
 
     private void drawIcon(GuiGraphicsExtractor graphics, Identifier sprite, int localX, int color) {
-        OverlayStyle.blitIcon(graphics, sprite,
+        // Over the world with Borderless Pages, so shadowed like the header's text.
+        OverlayStyle.blitBareIcon(graphics, sprite,
                 getTotalX() + localX, getTotalY() + ICON_Y, ICON_SIZE, ICON_SIZE, color);
     }
 

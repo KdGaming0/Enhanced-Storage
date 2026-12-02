@@ -81,7 +81,8 @@ public final class ModWidgetSpace {
                 if (quickNavEnabled() && quickNavRowShown(false)) {
                     reserve += bottomTabSelected ? QUICK_NAV_TAB_REACH : QUICK_NAV_UNSELECTED_BOTTOM_TAB_REACH;
                 }
-                if (RRVCompat.isLoaded() && rrvSearchBarAtBottom()) reserve += RRV_SEARCH_BAR_REACH + categoryButtonsHeight();
+                if (RRVCompat.isLoaded() && rrvSearchBarAtBottom())
+                    reserve += RRV_SEARCH_BAR_REACH + categoryButtonsHeight();
                 return reserve == 0 ? margin : Math.max(margin, reserve + LayoutSpacing.modWidgetGap());
             } catch (LinkageError e) {
                 warnFallback(e);

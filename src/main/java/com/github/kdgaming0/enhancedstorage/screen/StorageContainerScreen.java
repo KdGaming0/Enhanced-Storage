@@ -2,20 +2,18 @@ package com.github.kdgaming0.enhancedstorage.screen;
 
 import com.daqem.uilib.api.screen.IScreenAccessor;
 import com.daqem.uilib.gui.AbstractContainerScreen;
-import com.daqem.uilib.gui.component.sprite.SpriteComponent;
 import com.github.kdgaming0.enhancedstorage.EnhancedStorage;
 import com.github.kdgaming0.enhancedstorage.compat.RRVCompat;
-import com.github.kdgaming0.enhancedstorage.config.LayoutSpacing;
 import com.github.kdgaming0.enhancedstorage.compat.SkyHanniCompat;
 import com.github.kdgaming0.enhancedstorage.compat.SkyOceanCompat;
 import com.github.kdgaming0.enhancedstorage.compat.SkyblockItemListCompat;
+import com.github.kdgaming0.enhancedstorage.config.LayoutSpacing;
 import com.github.kdgaming0.enhancedstorage.gui.*;
+import com.github.kdgaming0.enhancedstorage.gui.OverlayStyle.Sprite;
 import com.github.kdgaming0.enhancedstorage.gui.highlight.CopyHighlight;
 import com.github.kdgaming0.enhancedstorage.gui.highlight.ItemTotals;
 import com.github.kdgaming0.enhancedstorage.gui.highlight.SearchHighlight;
 import com.github.kdgaming0.enhancedstorage.gui.layout.IndexGrid;
-import com.github.kdgaming0.enhancedstorage.gui.OverlayStyle;
-import com.github.kdgaming0.enhancedstorage.gui.OverlayStyle.Sprite;
 import com.github.kdgaming0.enhancedstorage.gui.layout.Rect;
 import com.github.kdgaming0.enhancedstorage.mixin.AbstractContainerScreenAccessor;
 import com.github.kdgaming0.enhancedstorage.storage.capture.ContainerContentTracker;
@@ -24,13 +22,13 @@ import com.github.kdgaming0.enhancedstorage.storage.capture.StorageCaptureHandle
 import com.github.kdgaming0.enhancedstorage.storage.data.PageCache;
 import com.github.kdgaming0.enhancedstorage.storage.data.StorageKey;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
 import net.minecraft.world.entity.player.Inventory;
@@ -45,6 +43,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> implements IHighlightClipProvider {
 
@@ -135,29 +134,29 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
             layout.scrollLiveCardIntoView();
         }
 
-        SpriteComponent inventory = layout.getInventoryPanel();
-        SpriteComponent overview = layout.getOverviewPanel(); // may be null (Rift, or overview card disabled)
-
         int storageLeft = layout.getMainBackgroundX();
-        int boxTop = layout.getMainBackgroundY();
+        // Includes the search bar above the pages, when there is one.
+        int boxTop = layout.getOverlayTop();
         int storageRight = storageLeft + layout.getMainBackgroundWidth();
-        Rect navigation = layout.getNavigationBounds();
-        if (navigation != null) {
-            storageLeft = Math.min(storageLeft, navigation.x());
-            storageRight = Math.max(storageRight, navigation.right());
+        int boxBottom = layout.getOverlayBottom();
+        // The panels in the inventory's spot and the overview; either may be missing (empty spot, Rift, overview off).
+        for (Rect part : new Rect[]{layout.getNavigationBounds(), layout.getButtonColumnBounds(),
+                layout.getTopBarButtonsBounds(), layout.getInventoryBounds(), layout.getOverviewBounds()}) {
+            if (part == null) continue;
+            storageLeft = Math.min(storageLeft, part.x());
+            storageRight = Math.max(storageRight, part.right());
+            boxBottom = Math.max(boxBottom, part.bottom());
         }
 
-        int invLeft = inventory.getTotalX();
-        int invRight = inventory.getTotalX() + inventory.getWidth();
-        int invBottom = inventory.getTotalY() + inventory.getHeight();
-
-        int bottomLeft = (overview != null) ? Math.min(overview.getTotalX(), invLeft) : invLeft;
-        int bottomRight = (overview != null) ? Math.max(overview.getTotalX() + overview.getWidth(), invRight) : invRight;
-        int panelsBottom = (overview != null) ? Math.max(overview.getTotalY() + overview.getHeight(), invBottom) : invBottom;
-        int boxBottom = Math.max(panelsBottom, boxTop + layout.getMainBackgroundHeight());
-
-        int boxLeft = Math.min(storageLeft, bottomLeft);
-        int boxRight = Math.max(storageRight, bottomRight);
+        int boxLeft = storageLeft;
+        int boxRight = storageRight;
+        Rect centered = layout.getCenteredBounds();
+        if (centered != null) {
+            boxLeft = Math.min(boxLeft, centered.x());
+            boxRight = Math.max(boxRight, centered.right());
+            boxTop = Math.min(boxTop, centered.y());
+            boxBottom = Math.max(boxBottom, centered.bottom());
+        }
 
         var accessor = (AbstractContainerScreenAccessor) this;
         accessor.enhancedstorage$setImageWidth(boxRight - boxLeft);
@@ -249,6 +248,11 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
     public void extractContents(@NonNull GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float a) {
         slotPlacer.sync(this.leftPos, this.topPos);
         super.extractContents(guiGraphics, mouseX, mouseY, a);
+        // After the slots, in a stratum of its own: items draw over anything earlier in theirs.
+        if (layout.hasFloating()) {
+            guiGraphics.nextStratum();
+            layout.extractFloating(guiGraphics, mouseX, mouseY, a);
+        }
         // A live slot holding an item shows its own tooltip, even if the cached copy still has it empty.
         if (this.menu.getCarried().isEmpty() && (this.hoveredSlot == null || !this.hoveredSlot.hasItem())) {
             layout.extractOverlayTooltip(guiGraphics, mouseX, mouseY);
@@ -330,7 +334,12 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
 
     private boolean isInsideOverlay(double mx, double my) {
         return Rect.contains(layout.getPageOverviewBounds(), mx, my)
+                || layout.isOverCenteredPage(mx, my)
+                || layout.isOverFloating(mx, my)
                 || Rect.contains(layout.getInventoryBounds(), mx, my)
+                || Rect.contains(layout.getTopBarBounds(), mx, my)
+                || Rect.contains(layout.getButtonColumnBounds(), mx, my)
+                || Rect.contains(layout.getTopBarButtonsBounds(), mx, my)
                 || Rect.contains(layout.getOverviewBounds(), mx, my)
                 || Rect.contains(layout.getNavigationBounds(), mx, my)
                 // Clicks on SkyHanni's Chest Value list must not count as outside, or a held item gets thrown.
@@ -557,7 +566,7 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
     }
 
     @Override
-    protected void extractSlot(@NonNull GuiGraphicsExtractor graphics, Slot slot, int mouseX, int mouseY) {
+    protected void extractSlot(@NonNull GuiGraphicsExtractor graphics, @NonNull Slot slot, int mouseX, int mouseY) {
         // Slots parked offscreen (nav row, hidden index rows) still cost full item extraction
         // plus every other mod's slot hooks — skip them entirely.
         if (LiveSlotPlacer.isParked(slot)) return;
@@ -606,6 +615,8 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
 
     @Override
     protected boolean isHovering(int left, int top, int w, int h, double xm, double ym) {
+        // The corner search box and its buttons cover the slots under them.
+        if (layout.isOverFloating(xm, ym)) return false;
         Rect clip = slotPlacer.clipAt(left, top);
         if (clip != null) return clip.contains(xm, ym);
         return super.isHovering(left, top, w, h, xm, ym);
@@ -619,13 +630,32 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
     @Override
     public boolean mouseClicked(@NonNull MouseButtonEvent event, boolean doubleClick) {
         SearchAutofocus.releaseOnOutsideClick(this, layout.getSearchBox(), event.x(), event.y());
+        // The corner search box and its buttons are on top of everything, the centered page included.
+        if (layout.isOverFloating(event.x(), event.y())) return clickFloating(event, doubleClick);
+        // The page in the middle of the screen covers the overlay: only its own slots and the inventory's take clicks.
+        if (layout.isOverCenteredPage(event.x(), event.y())) return dispatchToSlots(event, doubleClick, child -> true);
         if (layout.handleButtonClick(event)) return true;
 
         boolean coveredByGui = isInsideOverlay(event.x(), event.y());
         if (dispatchToWidgets(event, doubleClick, coveredByGui)) return true;
         if (handleIndexSlotClick(event)) return true;
         if (handleOverviewPanelClick(event)) return true;
-        return dispatchToSlots(event, doubleClick, coveredByGui);
+        if (returnToStorageOnOutsideClick(event)) return true;
+        return dispatchToSlots(event, doubleClick,
+                coveredByGui ? StorageContainerScreen::isRrvWidget : child -> false);
+    }
+
+    /**
+     * A click on the corner search box or its buttons; nothing underneath gets it.
+     */
+    private boolean clickFloating(MouseButtonEvent event, boolean doubleClick) {
+        if (layout.handleButtonClick(event)) return true;
+        var box = layout.getSearchBox();
+        if (box != null && box.isMouseOver(event.x(), event.y()) && box.mouseClicked(event, doubleClick)) {
+            SearchAutofocus.focus(this, box);
+            if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) this.setDragging(true);
+        }
+        return true;
     }
 
     private boolean dispatchToWidgets(MouseButtonEvent event, boolean doubleClick, boolean coveredByGui) {
@@ -644,10 +674,25 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
     }
 
     /**
+     * With the open page in the middle of the screen, a left click anywhere else that nothing took goes back to the
+     * storage menu. Not while an item is held, so a click outside keeps working as it did.
+     */
+    private boolean returnToStorageOnOutsideClick(MouseButtonEvent event) {
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT || !this.menu.getCarried().isEmpty()
+                || Rect.contains(SkyHanniCompat.chestValuePanel(), event.x(), event.y())
+                || !layout.clickReturnsToStorage(event.x(), event.y())) {
+            return false;
+        }
+        OverlayActions.sendCommand(state, "storage");
+        return true;
+    }
+
+    /**
      * On the live index page, left-clicking a page item navigates to that page.
      */
     private boolean handleIndexSlotClick(MouseButtonEvent event) {
-        if (openKey.type() != StorageKey.Type.STORAGE_INDEX || event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
+        if (openKey.type() != StorageKey.Type.STORAGE_INDEX || event.button() != InputConstants.MOUSE_BUTTON_LEFT)
+            return false;
 
         Slot slot = findHoveredContainerSlot(event.x(), event.y());
         if (slot == null || !slot.hasItem()) return false;
@@ -677,17 +722,18 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
 
     /**
      * Real slot clicks (live page and player inventory). The screen's own mouseClicked runs its child loop
-     * again before slot logic, so RRV widgets hidden under the overlay are pulled out for the duration of the call.
+     * again before slot logic, so widgets hidden under what was clicked ({@code hidden}: RRV's under the overlay,
+     * every widget under the centered page) are pulled out for the duration of the call.
      */
-    private boolean dispatchToSlots(MouseButtonEvent event, boolean doubleClick, boolean coveredByGui) {
-        if (!coveredByGui || !(this instanceof IScreenAccessor accessor)) {
+    private boolean dispatchToSlots(MouseButtonEvent event, boolean doubleClick, Predicate<GuiEventListener> hidden) {
+        if (!(this instanceof IScreenAccessor accessor)) {
             return super.mouseClicked(event, doubleClick);
         }
 
         List<GuiEventListener> children = accessor.uilib$getChildren();
         List<GuiEventListener> pulled = new ArrayList<>();
         children.removeIf(c -> {
-            if (isRrvWidget(c)) {
+            if (hidden.test(c)) {
                 pulled.add(c);
                 return true;
             }
