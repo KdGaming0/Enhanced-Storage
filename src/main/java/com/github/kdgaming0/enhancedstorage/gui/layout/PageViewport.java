@@ -41,6 +41,12 @@ public class PageViewport extends ScrollContainerWidget {
     private LayerItems layerItems = LayerItems.NONE;
     private HoverBlock hoverBlock = HoverBlock.NONE;
 
+    private static final double GLIDE_TIME_CONSTANT_NANOS = 25_000_000;
+    private static final long MAX_GLIDE_STEP_NANOS = 50_000_000;
+    private double glideTarget = Double.NaN;
+    private long glideLastNanos;
+    private long lastExtractNanos;
+
     public PageViewport(int width, int height, int rowSpacing, DoubleConsumer scrollListener) {
         super(width, height, rowSpacing);
         this.scrollListener = scrollListener;
@@ -113,10 +119,63 @@ public class PageViewport extends ScrollContainerWidget {
         return false;
     }
 
+    /**
+     * Jumps straight to {@code amount}, ending any glide: the scrollbar, auto-scroll and restored positions.
+     */
     @Override
     public void setScrollAmount(double amount) {
+        glideTarget = Double.NaN;
+        applyScroll(amount);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (!EnhancedStorageConfig.smoothScrolling) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        if (!this.visible) return false;
+        boolean gliding = isGliding();
+        double from = gliding ? glideTarget : scrollAmount();
+        if (!gliding) {
+            // Start as if the glide began a frame ago, so the frame drawn right after the wheel event already moves.
+            long now = System.nanoTime();
+            glideLastNanos = now - lastExtractNanos < MAX_GLIDE_STEP_NANOS ? lastExtractNanos : now;
+        }
+        glideTarget = Math.clamp(from - scrollY * scrollRate(), 0, maxScrollAmount());
+        // The saved position is where the glide ends, so a page switch mid-glide doesn't stop short.
+        scrollListener.accept(glideTarget);
+        return true;
+    }
+
+    private boolean isGliding() {
+        return !Double.isNaN(glideTarget);
+    }
+
+    /**
+     * Moves a smooth scroll on by the time since the last call. Runs at the start of each draw; a screen that places
+     * things from the rows' positions first (the live slots) calls it before that, so they move in the same frame.
+     */
+    public void advanceGlide() {
+        long now = System.nanoTime();
+        long sinceLast = now - glideLastNanos;
+        lastExtractNanos = now;
+        if (!isGliding()) return;
+        glideLastNanos = now;
+        // The content can shrink mid-glide (a reflow).
+        double target = Math.clamp(glideTarget, 0, maxScrollAmount());
+        double current = scrollAmount();
+        double step = 1 - Math.exp(-Math.min(sinceLast, MAX_GLIDE_STEP_NANOS) / GLIDE_TIME_CONSTANT_NANOS);
+        double next = current + (target - current) * step;
+        if (Math.abs(target - next) < 0.5) {
+            glideTarget = Double.NaN;
+            applyScroll(target);
+        } else {
+            glideTarget = target;
+            applyScroll(next);
+        }
+    }
+
+    private void applyScroll(double amount) {
         super.setScrollAmount(amount);
-        scrollListener.accept(scrollAmount());
+        scrollListener.accept(isGliding() ? glideTarget : scrollAmount());
         positionRows();
     }
 
@@ -143,6 +202,7 @@ public class PageViewport extends ScrollContainerWidget {
         guiGraphics.enableScissor(this.getX(), this.getY(),
                 this.getX() + this.getWidth(), this.getY() + this.getHeight());
 
+        advanceGlide();
         positionRows();
         if (layerEnabled != null && layerEnabled.getAsBoolean()) {
             extractLayered(guiGraphics, mouseX, mouseY, partialTick);

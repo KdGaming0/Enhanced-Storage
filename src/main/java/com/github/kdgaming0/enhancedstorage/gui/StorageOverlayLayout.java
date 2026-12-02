@@ -128,6 +128,8 @@ public class StorageOverlayLayout {
     private Font font;
     private int maxSlotsAcross;
     private @Nullable StorageKey liveKey;
+    // The live page is still opening: show its saved copy, as there are no real slots for it yet.
+    private boolean openFromCache;
     private int liveRows;
     private int cardWidth;
     private int rowContentWidth;
@@ -971,7 +973,7 @@ public class StorageOverlayLayout {
 
         PageCardComponent card = new PageCardComponent(x, y, INVENTORY_WIDTH, cardHeight, key, state,
                 // Not clickable: clicks on it only reach its slots, so it gets no $ button either.
-                List.of(), slotCount(key), true, true, false, CENTERED_CARD_BORDER,
+                openFromCache ? savedItems(key) : List.of(), slotCount(key), true, true, false, CENTERED_CARD_BORDER,
                 EnhancedStorageConfig.PageTitleStyle.NORMAL, CENTERED_SLOTS_ACROSS, SLOT_SIZE, cachedItemTooltips(),
                 actions.onCardClick(), PageCardComponent.Mode.CENTERED);
         card.updateParentPosition(0, 0, width, height);
@@ -1623,6 +1625,18 @@ public class StorageOverlayLayout {
         return new SectionHeaderComponent(frameWidth, section, collapsed, editMode, pages, free);
     }
 
+    /**
+     * For the next {@link #build}: the live page's slots aren't there yet (it was just clicked and the server hasn't
+     * opened it), so its card shows the page's saved items instead.
+     */
+    public void setOpenFromCache(boolean openFromCache) {
+        this.openFromCache = openFromCache;
+    }
+
+    private List<ItemStack> savedItems(StorageKey key) {
+        return PageCache.getInstance().get(key).map(PageCache.CachedPage::items).orElse(List.of());
+    }
+
     private PageCardComponent buildPageCard(StorageKey key) {
         boolean isLive = key.equals(liveKey);
         if (isLive && centerOpenPage) {
@@ -1633,10 +1647,7 @@ public class StorageOverlayLayout {
         }
 
         boolean cached = PageCache.getInstance().get(key).isPresent();
-        List<ItemStack> items = isLive
-                ? List.of()
-                : PageCache.getInstance().get(key)
-                .map(PageCache.CachedPage::items).orElse(List.of());
+        List<ItemStack> items = isLive && !openFromCache ? List.of() : savedItems(key);
 
         int slotCount = slotCount(key);
         int slotsAcross = slotsAcross(key);
@@ -2369,9 +2380,11 @@ public class StorageOverlayLayout {
         navigationList.setScrollAmount(state.getNavigationScroll());
     }
 
-    /**
-     * Scrolls the navigation list or the page grid under the cursor, honouring Invert Scroll Direction.
-     */
+    public void advanceScrollGlides() {
+        if (pageOverview != null) pageOverview.advanceGlide();
+        if (navigationList != null) navigationList.advanceGlide();
+    }
+
     public boolean scrollPanels(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (isOverCenteredPage(mouseX, mouseY) || isOverFloating(mouseX, mouseY)) return true;
         double ownScrollY = EnhancedStorageConfig.invertScrollDirection ? -scrollY : scrollY;

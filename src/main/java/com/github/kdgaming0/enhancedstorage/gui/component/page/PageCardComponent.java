@@ -171,7 +171,7 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
             for (int slotIndex = 0; slotIndex < slotCount; slotIndex++) {
                 int slotRow = slotIndex / slotsAcross;
                 int slotCol = slotIndex % slotsAcross;
-                ItemStack stack = (!live && slotIndex < items.size()) ? items.get(slotIndex) : null;
+                ItemStack stack = slotIndex < items.size() ? items.get(slotIndex) : null;
 
                 StorageSlotComponent slotComponent = new StorageSlotComponent(
                         slotGridX + slotCol * slotSize,

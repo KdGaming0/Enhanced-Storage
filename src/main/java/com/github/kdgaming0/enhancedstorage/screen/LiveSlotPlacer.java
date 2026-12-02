@@ -12,8 +12,7 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.Slot;
 import org.jspecify.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.Map;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 
 import static com.github.kdgaming0.enhancedstorage.gui.StorageOverlayLayout.SLOT_SIZE;
 import static com.github.kdgaming0.enhancedstorage.gui.component.page.StorageSlotComponent.ITEM_INSET;
@@ -35,7 +34,15 @@ final class LiveSlotPlacer {
     private final ChestMenu menu;
     private final StorageOverlayLayout layout;
     private final boolean indexPage;
-    private final Map<Long, Rect> clipRects = new HashMap<>();
+    // Runs every frame and on every hover check: lookups don't box, and while the layout is unchanged nothing is
+    // allocated (the rects and the map are rebuilt only when a slot's position or clip changes).
+    private final Long2ObjectOpenHashMap<Rect> clipRects = new Long2ObjectOpenHashMap<>();
+    private @Nullable Rect[] slotClips = new Rect[0];
+    private long[] slotKeys = new long[0];
+    private boolean clipsChanged;
+    private int positionVersion;
+    // The container's slots are hidden while another page is opening (the menu is about to be replaced).
+    private boolean containerHidden;
 
     private @Nullable Rect viewport;
 
@@ -49,9 +56,23 @@ final class LiveSlotPlacer {
         return slot.y == PARKED;
     }
 
-    private static void park(Slot slot) {
-        slot.x = PARKED;
-        slot.y = PARKED;
+    private void park(Slot slot) {
+        move(slot, PARKED, PARKED);
+    }
+
+    // Counts slot moves, so the cached slot drawing (LiveSlotLayer) knows when to redraw.
+    private void move(Slot slot, int x, int y) {
+        if (slot.x == x && slot.y == y) return;
+        slot.x = x;
+        slot.y = y;
+        positionVersion++;
+    }
+
+    /**
+     * Changes whenever a slot moved (or was parked) in a {@link #sync}.
+     */
+    int positionVersion() {
+        return positionVersion;
     }
 
     private static long key(int x, int y) {
@@ -76,14 +97,44 @@ final class LiveSlotPlacer {
     }
 
     void sync(int offX, int offY) {
-        clipRects.clear();
         viewport = null;
-        if (indexPage) {
+        clipsChanged = false;
+        boolean hasClips = false;
+        if (containerHidden) {
+            parkContainerSlots();
+        } else if (indexPage) {
             placeIndexSlots(offX, offY);
         } else {
-            placePageSlots(offX, offY);
+            hasClips = placePageSlots(offX, offY);
+        }
+        if (!hasClips) {
+            if (!clipRects.isEmpty()) clipRects.clear();
+            if (slotClips.length != 0) {
+                slotClips = new Rect[0];
+                slotKeys = new long[0];
+            }
+        } else if (clipsChanged) {
+            clipRects.clear();
+            for (int i = 0; i < slotClips.length; i++) {
+                if (slotClips[i] != null) clipRects.put(slotKeys[i], slotClips[i]);
+            }
         }
         placePlayerSlots(offX, offY);
+    }
+
+    void setContainerHidden(boolean hidden) {
+        this.containerHidden = hidden;
+    }
+
+    private void setClip(int i, int x, int y, int width, int height, long key) {
+        Rect old = slotClips[i];
+        if (old != null && slotKeys[i] == key && old.x() == x && old.y() == y && old.width() == width
+                && old.height() == height) {
+            return;
+        }
+        slotClips[i] = new Rect(x, y, width, height);
+        slotKeys[i] = key;
+        clipsChanged = true;
     }
 
     private void parkContainerSlots() {
@@ -93,16 +144,17 @@ final class LiveSlotPlacer {
         }
     }
 
-    private void placePageSlots(int offX, int offY) {
+    // True if the page slots were placed with clip rects.
+    private boolean placePageSlots(int offX, int offY) {
         // The page grid, or the centered page when the open page is shown in the middle of the screen.
         Rect view = layout.getOpenPageClip();
-        if (view == null) return;
+        if (view == null) return false;
         this.viewport = view;
 
         PageCardComponent openCard = layout.getOpenCard();
         if (openCard == null) {
             parkContainerSlots();
-            return;
+            return false;
         }
 
         int slotSize = openCard.slotSize();
@@ -112,6 +164,11 @@ final class LiveSlotPlacer {
         int pageWidth = openCard.slotsAcross();
 
         int containerSlots = MenuLayout.containerSlots(menu);
+        if (slotClips.length != containerSlots) {
+            slotClips = new Rect[containerSlots];
+            slotKeys = new long[containerSlots];
+            clipsChanged = true;
+        }
         for (int i = 0; i < containerSlots; i++) {
             Slot slot = menu.slots.get(i);
 
@@ -124,16 +181,15 @@ final class LiveSlotPlacer {
             int visible = i - MenuLayout.HEADER_SLOTS;
             int absX = originX + (visible % pageWidth) * slotSize;
             int absY = originY + (visible / pageWidth) * slotSize;
-            slot.x = absX - offX;
-            slot.y = absY - offY;
+            move(slot, absX - offX, absY - offY);
 
             int left = Math.max(absX, view.x());
             int top = Math.max(absY, view.y());
             int right = Math.min(absX + ITEM_SIZE, view.right());
             int bottom = Math.min(absY + ITEM_SIZE, view.bottom());
-            clipRects.put(key(slot.x, slot.y),
-                    new Rect(left, top, Math.max(0, right - left), Math.max(0, bottom - top)));
+            setClip(i, left, top, Math.max(0, right - left), Math.max(0, bottom - top), key(slot.x, slot.y));
         }
+        return true;
     }
 
     private void placeIndexSlots(int offX, int offY) {
@@ -157,8 +213,8 @@ final class LiveSlotPlacer {
                 continue;
             }
 
-            slot.x = panelX + IndexGrid.cellX(i % MenuLayout.SLOTS_PER_ROW) + ITEM_INSET - offX;
-            slot.y = panelY + IndexGrid.rowY(visRow) + ITEM_INSET - offY;
+            move(slot, panelX + IndexGrid.cellX(i % MenuLayout.SLOTS_PER_ROW) + ITEM_INSET - offX,
+                    panelY + IndexGrid.rowY(visRow) + ITEM_INSET - offY);
         }
     }
 
@@ -179,8 +235,7 @@ final class LiveSlotPlacer {
         for (int i = 0; i < MenuLayout.PLAYER_SLOTS; i++) {
             Slot slot = menu.slots.get(base + i);
             int y = i < 27 ? mainY + (i / 9) * SLOT_SIZE : hotbarY;
-            slot.x = invX + (i % 9) * SLOT_SIZE - offX;
-            slot.y = y - offY;
+            move(slot, invX + (i % 9) * SLOT_SIZE - offX, y - offY);
         }
     }
 }

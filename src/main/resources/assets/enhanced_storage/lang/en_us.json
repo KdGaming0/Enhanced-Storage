@@ -174,6 +174,8 @@
 
   "enhanced_storage.midnightconfig.overlayScrollSpeed": "Scroll Speed",
   "enhanced_storage.midnightconfig.overlayScrollSpeed.tooltip": "Mouse-wheel scroll speed for the overlay (1–60).",
+  "enhanced_storage.midnightconfig.smoothScrolling": "Smooth Scrolling",
+  "enhanced_storage.midnightconfig.smoothScrolling.tooltip": "Glide to the new position when you scroll with the mouse wheel, instead of jumping there in one step.",
 
   "enhanced_storage.midnightconfig.invertScrollDirection": "Invert Scroll Direction",
   "enhanced_storage.midnightconfig.invertScrollDirection.tooltip": "Scroll the pages and the navigation panel the other way. Other mods on the screen are not affected.",
@@ -205,6 +207,8 @@
   "enhanced_storage.midnightconfig.animatedItemRefreshRate.tooltip": "How often enchanted and other animated items are redrawn while the storage overlay is open, on every page and in your inventory. \nSmooth redraws them every frame, which can cost a lot of FPS when many enchanted items are on screen. \n30 FPS and 20 FPS animate the shimmer a little less smoothly but give much higher FPS.",
   "enhanced_storage.midnightconfig.cachePageRendering": "Cache Page Rendering",
   "enhanced_storage.midnightconfig.cachePageRendering.tooltip": "Draw pages that aren't changing once and reuse the image, instead of redrawing every item each frame. Gives a large FPS boost with many pages on screen. \nEnchanted items are still drawn on their own so their shimmer keeps moving, at the Enchant Glint Refresh Rate. \nTurn off if pages look out of date or another mod's item overlays stop updating.",
+  "enhanced_storage.midnightconfig.cacheLiveSlots": "Cache Open Page & Inventory",
+  "enhanced_storage.midnightconfig.cacheLiveSlots.tooltip": "Draw the open page's and your inventory's items once and reuse the image until something changes, instead of redrawing them (and every other mod's item overlays) each frame. They still update right away when items move, and at least as often as the Enchant Glint Refresh Rate. \nTurn off if another mod's item overlays on these slots stop animating smoothly.",
 
   "enhanced_storage.midnightconfig.enum.BackgroundType.LIGHT": "Light",
   "enhanced_storage.midnightconfig.enum.BackgroundType.DARK": "Dark",

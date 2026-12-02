@@ -7,6 +7,7 @@ import com.github.kdgaming0.enhancedstorage.compat.RRVCompat;
 import com.github.kdgaming0.enhancedstorage.compat.SkyHanniCompat;
 import com.github.kdgaming0.enhancedstorage.compat.SkyOceanCompat;
 import com.github.kdgaming0.enhancedstorage.compat.SkyblockItemListCompat;
+import com.github.kdgaming0.enhancedstorage.config.EnhancedStorageConfig;
 import com.github.kdgaming0.enhancedstorage.config.LayoutSpacing;
 import com.github.kdgaming0.enhancedstorage.gui.*;
 import com.github.kdgaming0.enhancedstorage.gui.OverlayStyle.Sprite;
@@ -14,6 +15,7 @@ import com.github.kdgaming0.enhancedstorage.gui.highlight.CopyHighlight;
 import com.github.kdgaming0.enhancedstorage.gui.highlight.ItemTotals;
 import com.github.kdgaming0.enhancedstorage.gui.highlight.SearchHighlight;
 import com.github.kdgaming0.enhancedstorage.gui.layout.IndexGrid;
+import com.github.kdgaming0.enhancedstorage.gui.layer.PageLayerCache;
 import com.github.kdgaming0.enhancedstorage.gui.layout.Rect;
 import com.github.kdgaming0.enhancedstorage.mixin.AbstractContainerScreenAccessor;
 import com.github.kdgaming0.enhancedstorage.storage.capture.ContainerContentTracker;
@@ -36,6 +38,7 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import org.joml.Matrix3x2f;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -50,6 +53,8 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
     private static final long DEFERRED_CLOSE_MS = 2000;
     private static final int SLOT_ITEM_SIZE = 16;
     private static final int SLOTS_PER_STRATUM = 9;
+    // How long a clicked page is shown from its saved copy before giving up on the server opening it.
+    private static final long PENDING_OPEN_MS = 1500;
     private final StorageKey openKey;
     private final StorageOverlayState state = StorageOverlayState.session();
     private final OverlayActions actions = OverlayActions.create(this, state, this::onPageCardClicked, this::enterEditMode, this::rebuildWidgets);
@@ -66,6 +71,12 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
     private boolean autoScrolledToOpenCard = false;
     private long deferredCloseAt = 0;
     private int slotsInStratum;
+    private final LiveSlotLayer slotLayer = new LiveSlotLayer();
+    // Bumped by our own clicks, which change slots locally before (or without) a server update.
+    private int localSlotChanges;
+    // A clicked page shown as open from its saved copy until the server opens it (a new screen), or null.
+    private @Nullable StorageKey pendingKey;
+    private long pendingUntil;
     // SkyOcean's craft helper panel: which side it's on, how much of that side the overlay keeps free for it, and the
     // recipe it was built for. Set on the first layout, then kept current by containerTick.
     private boolean craftHelperTracked;
@@ -125,7 +136,15 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
                 + (craftHelperSide == SkyOceanCompat.Side.LEFT ? craftHelperReserve : 0);
         layout.setReservedSides(sidePanelsLeft + chestValueReserve,
                 itemListReserve[1] + (craftHelperSide == SkyOceanCompat.Side.RIGHT ? craftHelperReserve : 0));
-        layout.build(this, this.font, this.width, this.height, state, openKey, this.menu.getRowCount(), actions);
+        if (pendingKey != null) {
+            int savedSlots = PageCache.getInstance().get(pendingKey).map(page -> page.items().size()).orElse(0);
+            layout.setOpenFromCache(true);
+            layout.build(this, this.font, this.width, this.height, state, pendingKey,
+                    (savedSlots + MenuLayout.HEADER_SLOTS) / MenuLayout.SLOTS_PER_ROW, actions);
+            layout.setOpenFromCache(false);
+        } else {
+            layout.build(this, this.font, this.width, this.height, state, openKey, this.menu.getRowCount(), actions);
+        }
         SkyHanniCompat.placeChestValue(sidePanelsLeft, layout.getOverlayLeft() - LayoutSpacing.panelGap(),
                 layout.getMainBackgroundY(), this.height);
 
@@ -168,7 +187,9 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
 
         slotPlacer.sync(this.leftPos, this.topPos);
 
-        state.onStorageScreenOpened();
+        // Not while a clicked page is still opening: that would end the page switch early, so the server closing this
+        // menu would count as closing storage (scroll and search reset, the screen closing for a frame).
+        if (pendingKey == null) state.onStorageScreenOpened();
     }
 
     /**
@@ -246,6 +267,8 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
 
     @Override
     public void extractContents(@NonNull GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float a) {
+        // Before the slots are placed from the rows, so the open page's live slots move with a smooth scroll.
+        layout.advanceScrollGlides();
         slotPlacer.sync(this.leftPos, this.topPos);
         super.extractContents(guiGraphics, mouseX, mouseY, a);
         // After the slots, in a stratum of its own: items draw over anything earlier in theirs.
@@ -365,8 +388,10 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
     // The server already closed this menu while a deferred close is pending, so clicks would target a dead container.
     @Override
     protected void slotClicked(@Nullable Slot slot, int slotId, int buttonNum, @NonNull ContainerInput containerInput) {
-        if (deferredCloseAt != 0) return;
+        // Also while another page is opening: this menu is on its way out.
+        if (deferredCloseAt != 0 || pendingKey != null) return;
         super.slotClicked(slot, slotId, buttonNum, containerInput);
+        localSlotChanges++;
         // Capture the page on the next tick, so its cached copy (hover, empty count, search) includes this change.
         ContainerContentTracker.markLocalChange(this.menu);
     }
@@ -387,6 +412,7 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
             this.minecraft.player.clientSideCloseContainer();
             return;
         }
+        if (pendingKey != null && Util.getMillis() >= pendingUntil) endPendingOpen();
         layout.tick();
         if (craftHelperSpaceChanged() | chestValueSpaceChanged() | itemListSpaceChanged()
                 | layout.modWidgetSpaceChanged()) rebuildWidgets();
@@ -484,6 +510,29 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
         if (command == null) return;
 
         OverlayActions.sendCommand(state, command);
+        if (PageCache.getInstance().get(key).isPresent()) startPendingOpen(key);
+    }
+
+    /**
+     * Shows {@code key} as open right away, from its saved copy, while the server opens it (which replaces this screen).
+     * This menu's slots are hidden and take no clicks meanwhile. If the server never opens it, {@link #endPendingOpen}
+     * goes back to the real open page.
+     */
+    private void startPendingOpen(StorageKey key) {
+        pendingKey = key;
+        pendingUntil = Util.getMillis() + PENDING_OPEN_MS;
+        state.setOpenKey(key);
+        slotPlacer.setContainerHidden(true);
+        // Lay out (and scroll) as the new page's own screen will, so nothing moves when it arrives.
+        autoScrolledToOpenCard = false;
+        rebuildWidgets();
+    }
+
+    private void endPendingOpen() {
+        pendingKey = null;
+        state.setOpenKey(openKey);
+        slotPlacer.setContainerHidden(false);
+        rebuildWidgets();
     }
 
     private void enterEditMode() {
@@ -552,10 +601,70 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
+    /**
+     * Draws the live slots from a cached layer (see {@link LiveSlotLayer}), redrawn only when they change, with the
+     * hovered slot drawn live into a gap in it. While dragging an item across slots vanilla's split preview changes
+     * every frame, so the slots are drawn directly then.
+     */
     @Override
     protected void extractSlots(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        if (!EnhancedStorageConfig.cacheLiveSlots || this.isQuickCrafting) {
+            extractSlotsDirect(graphics, mouseX, mouseY);
+            return;
+        }
+        Rect area = liveSlotArea();
+        if (area == null) return;
+
+        PageLayerCache cache = PageLayerCache.SLOTS;
+        ItemStack carried = this.menu.getCarried();
+        LiveSlotLayer.Key key = new LiveSlotLayer.Key(cache.sync(graphics), area.x(), area.y(), area.right(),
+                area.bottom(), new Matrix3x2f(graphics.pose()), this.menu.getStateId(), slotPlacer.positionVersion(),
+                localSlotChanges, carried, carried.getCount(), state.isSearching(), state.getSearchQuery(),
+                CopyHighlight.target());
+        if (slotLayer.needsRedraw(key, graphics)) {
+            GuiGraphicsExtractor layer = cache.beginLayer(graphics, area.x(), area.y(), area.width(), area.height());
+            int noMouse = PageLayerCache.OFFSCREEN_MOUSE;
+            extractSlotsDirect(layer, noMouse, noMouse);
+            slotLayer.drawn(key, cache.endLayer(layer));
+        }
+
+        graphics.nextStratum();
+        Slot hovered = this.hoveredSlot;
+        boolean live = hovered != null && hovered.isActive() && !LiveSlotPlacer.isParked(hovered);
+        Rect gap = live ? new Rect(hovered.x - 1, hovered.y - 1, SLOT_ITEM_SIZE + 2, SLOT_ITEM_SIZE + 2) : null;
+        cache.blitAround(graphics, area.x(), area.y(), area.right(), area.bottom(), gap);
+        if (gap != null) {
+            graphics.nextStratum();
+            graphics.enableScissor(gap.x(), gap.y(), gap.right(), gap.bottom());
+            slotsInStratum = SLOTS_PER_STRATUM;
+            extractSlot(graphics, hovered, mouseX, mouseY);
+            graphics.disableScissor();
+        }
+    }
+
+    private void extractSlotsDirect(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         slotsInStratum = SLOTS_PER_STRATUM;
         super.extractSlots(graphics, mouseX, mouseY);
+    }
+
+    // What the cached slots cover, relative to (leftPos, topPos) like the slots: all shown slots with room for what is
+    // drawn just past an item (its count), kept on the screen. Null if no slot is shown.
+    private @Nullable Rect liveSlotArea() {
+        int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, y1 = Integer.MIN_VALUE;
+        for (Slot slot : this.menu.slots) {
+            if (LiveSlotPlacer.isParked(slot) || !slot.isActive()) continue;
+            x0 = Math.min(x0, slot.x);
+            y0 = Math.min(y0, slot.y);
+            x1 = Math.max(x1, slot.x + SLOT_ITEM_SIZE);
+            y1 = Math.max(y1, slot.y + SLOT_ITEM_SIZE);
+        }
+        if (x0 > x1) return null;
+        int margin = 2;
+        x0 = Math.max(x0 - margin, -this.leftPos);
+        y0 = Math.max(y0 - margin, -this.topPos);
+        x1 = Math.min(x1 + margin, this.width - this.leftPos);
+        y1 = Math.min(y1 + margin, this.height - this.topPos);
+        return x1 > x0 && y1 > y0 ? new Rect(x0, y0, x1 - x0, y1 - y0) : null;
     }
 
     private void nextStratumPerRow(GuiGraphicsExtractor graphics) {

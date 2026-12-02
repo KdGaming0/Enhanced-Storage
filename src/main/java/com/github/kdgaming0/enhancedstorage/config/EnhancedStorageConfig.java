@@ -279,6 +279,9 @@ public class EnhancedStorageConfig extends MidnightConfig {
     public static int overlayScrollSpeed = 18;
 
     @Entry(category = CATEGORY_NAVIGATION)
+    public static boolean smoothScrolling = true;
+
+    @Entry(category = CATEGORY_NAVIGATION)
     public static boolean invertScrollDirection = false;
 
     @Entry(category = CATEGORY_NAVIGATION)
@@ -318,6 +321,9 @@ public class EnhancedStorageConfig extends MidnightConfig {
 
     @Entry(category = CATEGORY_MISC)
     public static boolean cachePageRendering = true;
+
+    @Entry(category = CATEGORY_MISC)
+    public static boolean cacheLiveSlots = true;
 
     @Comment(category = CATEGORY_MISC)
     public static Comment spacerOtherMods;

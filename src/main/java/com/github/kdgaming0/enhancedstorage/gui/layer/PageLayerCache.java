@@ -51,9 +51,10 @@ import com.mojang.renderpearl.api.textures.FilterMode;
  * that {@code GuiRendererMixin} substitutes for the main render target. Owners occupy disjoint screen areas, so each
  * one only clears and redraws its own rectangle of the shared target.
  * <p>
- * There are two caches, each with its own renderer and target: {@link #PAGES} for the static content, and
+ * There are three caches, each with its own renderer and target: {@link #PAGES} for the static content,
  * {@link #ANIMATED} for the animated items left out of it, which {@link LayerItems} redraws at the glint rate and
- * draws over the page layer.
+ * draws over the page layer, and {@link #SLOTS} for the live container and inventory slots, which overlap the page
+ * layer's area and so can't share its target (see {@code LiveSlotLayer}).
  */
 public final class PageLayerCache {
 
@@ -63,8 +64,9 @@ public final class PageLayerCache {
     public static final int OFFSCREEN_MOUSE = -9999;
     public static final PageLayerCache PAGES = new PageLayerCache("Enhanced Storage page layer");
     public static final PageLayerCache ANIMATED = new PageLayerCache("Enhanced Storage animated item layer");
+    public static final PageLayerCache SLOTS = new PageLayerCache("Enhanced Storage live slot layer");
     private static final long RELEASE_AFTER_IDLE_MS = 10_000;
-    private static final List<PageLayerCache> ALL = List.of(PAGES, ANIMATED);
+    private static final List<PageLayerCache> ALL = List.of(PAGES, ANIMATED, SLOTS);
 
     private static boolean rendering;
 

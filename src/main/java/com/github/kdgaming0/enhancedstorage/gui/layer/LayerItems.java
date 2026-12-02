@@ -50,6 +50,7 @@ public final class LayerItems {
     private static long frameStartedAt;
     private static long lastFrameMillis;
     private static boolean tickThisFrame;
+    private static @Nullable GuiGraphicsExtractor redrawnIn;
 
     private final List<Entry> entries = new ArrayList<>();
     // When these items were last drawn into the animated layer, and that layer's generation then.
@@ -122,6 +123,14 @@ public final class LayerItems {
     }
 
     /**
+     * True if an animated layer was redrawn in the frame {@code main} extracts, so another periodic redraw can wait a
+     * frame instead of adding to it.
+     */
+    public static boolean redrewThisFrame(GuiGraphicsExtractor main) {
+        return redrawnIn == main;
+    }
+
+    /**
      * Counts client ticks, so {@link #extract} can tell whether the current frame ran one.
      */
     public static void register() {
@@ -165,6 +174,7 @@ public final class LayerItems {
         boolean missing = !inLayer || generation != layerGeneration;
         if (missing || (now - layerDrawnAt >= interval && !postponeForTick(interval))) {
             postponed = false;
+            redrawnIn = graphics;
             GuiGraphicsExtractor layerGraphics = layer.beginLayer(graphics, x0, y0, x1 - x0, y1 - y0);
             extractEntries(layerGraphics, null);
             layer.endLayer(layerGraphics);

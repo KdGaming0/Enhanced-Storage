@@ -14,6 +14,9 @@
 - Added support for SkyBlock Item List. Its item list now shows beside your pages. You can change how wide they are, or turn them off, under Layout in the settings.
 - With SkyBlock Item List, you can now look up recipes and uses of items on any page, not just the one you have open, and add them to your favorites.
 - With RRV, the recipe and usage keys now work on items in cached pages, not just the one you have open.
+- Better FPS with the storage overlay open.
+- New **Smooth Scrolling** option. Scrolling the pages and the navigation list now glides to the new position instead of jumping. You can turn it off in the settings.
+- Made page navigation feel a bit smoother by opening the page instantly when you click a page and show cached items until the server responds with the container's contents.
 
 ### Bug Fixes
 - Fixed items you just put into a page sometimes not showing on that page after switching to another page.
