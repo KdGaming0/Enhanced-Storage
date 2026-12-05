@@ -500,7 +500,7 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
     }
 
     private void onPageCardClicked(StorageKey key) {
-        if (key.equals(openKey)) return;
+        if (key.equals(openKey) || key.equals(pendingKey)) return;
 
         String command = switch (key.type()) {
             case ENDER_CHEST, RIFT -> "ec " + key.page();
@@ -510,6 +510,7 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
         if (command == null) return;
 
         OverlayActions.sendCommand(state, command);
+        PageOpenSound.onPageOpenRequested(key);
         if (EnhancedStorageConfig.instantPageOpen && PageCache.getInstance().get(key).isPresent()) startPendingOpen(key);
     }
 

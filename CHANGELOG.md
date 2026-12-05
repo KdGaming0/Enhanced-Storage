@@ -5,7 +5,7 @@
   - In Edit Mode, you can close the tips panel with its **x** to get more room. A **Show tips** button brings it back, and the tips are back the next time you open Edit Mode.
 - **Open Page in Center:** shows the page you open in the middle of the screen, with your inventory right below it. Click another page to open it, or click outside to go back to the storage menu. Perfect to use together with the **Hide Until Page Open** option.
 - **Search Bar Position:** choose where the search bar goes: in your inventory (the default), above the pages, or in any corner of the screen. In a corner it sits on top of your pages and widens while you type. With Hide Until Page Open, the default puts it above the pages.
-- **Borderless Pages:** removes the backgrounds behind your pages and groups and spreads the pages across the whole width of the screen. Each row fits as many pages as it can, and groups get a simple outline.
+- **Borderless Overlay:** removes the background of the main overlay and groups and spreads the pages across the whole width of the screen. Each row fits as many pages as it can, and groups get a simple outline.
 
 ### Improvements
 - Added support for SkyOcean's Craft Helper. When you have a recipe set, the storage overlay now moves aside to make room for the Craft Helper panel instead of covering it, so the panel is no longer cut off and doesn't hide your pages.
@@ -17,6 +17,7 @@
 - Better FPS with the storage overlay open.
 - New **Smooth Scrolling** option. Scrolling the pages and the navigation list now glides to the new position instead of jumping. You can turn it off in the settings.
 - Made page navigation feel a bit smoother by opening the page instantly when you click a page and show cached items until the server responds with the container's contents. You can turn it off with **Instant Page Open** in the settings if this feels wors for you.
+- The sound when you open a page from the storage screen now plays the moment you click, instead of after the server responds. Under **Page Open Sound** in the settings you can change how loud it is, use one sound for every page so ender chest and backpack pages sound the same, or pick any Minecraft sound you like (the box turns red if the name isn't a sound, and a link to the Minecraft Wiki helps you find one). Turn off **Instant Sound** to get the old behavior back.
 
 ### Bug Fixes
 - Fixed items you just put into a page sometimes not showing on that page after switching to another page.

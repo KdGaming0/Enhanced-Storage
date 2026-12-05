@@ -76,6 +76,7 @@ public class StorageOverlayState {
             return;
         }
         openKey = null;
+        PageOpenSound.onStorageClosed();
         scrollBeforeCopyFilter = null;
         // Page values stay on across page switches, but not once the menu is closed.
         valueShown.clear();

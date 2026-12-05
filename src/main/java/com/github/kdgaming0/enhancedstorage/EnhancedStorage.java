@@ -1,6 +1,7 @@
 package com.github.kdgaming0.enhancedstorage;
 
 import com.github.kdgaming0.enhancedstorage.command.EnhancedStorageCommand;
+import com.github.kdgaming0.enhancedstorage.config.CustomSoundField;
 import com.github.kdgaming0.enhancedstorage.config.EnhancedStorageConfig;
 import com.github.kdgaming0.enhancedstorage.config.LayoutSpacing;
 import com.github.kdgaming0.enhancedstorage.gui.highlight.CopyHighlight;
@@ -30,6 +31,7 @@ public class EnhancedStorage implements ClientModInitializer {
 
         MidnightConfig.register(MOD_ID, EnhancedStorageConfig.class);
         LayoutSpacing.register();
+        CustomSoundField.register();
 
         ProfileSession session = ProfileSession.getInstance();
         session.register(PageCache.getInstance(), PageNames.getInstance(), PageOrder.getInstance(),

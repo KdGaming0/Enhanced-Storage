@@ -308,6 +308,33 @@ public class EnhancedStorageConfig extends MidnightConfig {
     @Entry(category = CATEGORY_NAVIGATION, isSlider = true, min = 0.01, max = 5, precision = 1000)
     public static double saveCursorPositionWindow = 0.5;
 
+    @Comment(category = CATEGORY_NAVIGATION)
+    public static Comment spacerOpenSound;
+
+    @Comment(category = CATEGORY_NAVIGATION, centered = true)
+    public static Comment sectionOpenSound;
+
+    @Entry(category = CATEGORY_NAVIGATION)
+    public static boolean instantOpenSound = true;
+
+    @Condition(requiredOption = "instantOpenSound", requiredValue = "true")
+    @Entry(category = CATEGORY_NAVIGATION, isSlider = true, min = 0, max = 200, precision = 1)
+    public static int openSoundVolume = 100;
+
+    @Condition(requiredOption = "instantOpenSound", requiredValue = "true")
+    @Entry(category = CATEGORY_NAVIGATION)
+    public static OpenSound openSound = OpenSound.HYPIXEL;
+
+    @Condition(requiredOption = "instantOpenSound", requiredValue = "true")
+    @Condition(requiredOption = "openSound", requiredValue = "CUSTOM")
+    @Entry(category = CATEGORY_NAVIGATION)
+    public static String customOpenSound = "minecraft:block.chest.open";
+
+    @Condition(requiredOption = "instantOpenSound", requiredValue = "true")
+    @Condition(requiredOption = "openSound", requiredValue = "CUSTOM")
+    @Comment(category = CATEGORY_NAVIGATION, url = "https://minecraft.wiki/w/Sounds.json")
+    public static Comment customOpenSoundHelp;
+
     // --- Misc ---
 
     @Comment(category = CATEGORY_MISC, centered = true)
@@ -399,6 +426,11 @@ public class EnhancedStorageConfig extends MidnightConfig {
     public enum SearchBarPosition {
         // In the inventory panel; with Hide, where there is none, at the top.
         BOTTOM, TOP, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT
+    }
+
+    public enum OpenSound {
+        // Each page kind's own Hypixel sound; one of them for every page; any sound by name.
+        HYPIXEL, ENDER_CHEST, BACKPACK, CUSTOM
     }
 
     public enum ButtonPosition {
