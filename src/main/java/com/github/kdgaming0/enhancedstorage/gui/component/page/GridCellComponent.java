@@ -30,4 +30,10 @@ public abstract class GridCellComponent extends AbstractComponent {
     public Rect bounds() {
         return new Rect(getTotalX(), getTotalY(), getWidth(), getHeight());
     }
+
+    public boolean contains(double x, double y) {
+        int left = getTotalX();
+        int top = getTotalY();
+        return x >= left && x < left + getWidth() && y >= top && y < top + getHeight();
+    }
 }

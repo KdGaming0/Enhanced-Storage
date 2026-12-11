@@ -1,12 +1,14 @@
 package com.github.kdgaming0.enhancedstorage.storage.capture;
 
 import com.github.kdgaming0.enhancedstorage.compat.CatharsisCompat;
+import com.github.kdgaming0.enhancedstorage.screen.StorageContainerScreen;
 import com.github.kdgaming0.enhancedstorage.storage.StorageEvents;
 import com.github.kdgaming0.enhancedstorage.storage.data.PageCache;
 import com.github.kdgaming0.enhancedstorage.storage.data.StorageKey;
 import com.github.kdgaming0.enhancedstorage.storage.profile.ProfileSession;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -27,16 +29,23 @@ public final class StorageCaptureHandler {
 
     public static void register() {
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-            if (!(screen instanceof AbstractContainerScreen<?> containerScreen)) return;
-
-            Optional<StorageKey> keyOpt = StorageKey.fromTitle(containerScreen.getTitle());
-            if (keyOpt.isEmpty()) return;
-
-            StorageKey key = keyOpt.get();
-            AbstractContainerMenu menu = containerScreen.getMenu();
+            StorageKey key;
+            AbstractContainerMenu menu;
+            if (screen instanceof StorageContainerScreen storageScreen) {
+                key = storageScreen.storageKey();
+                menu = storageScreen.getMenu();
+            } else if (screen instanceof ContainerScreen containerScreen) {
+                Optional<StorageKey> keyOpt = StorageKey.fromTitle(containerScreen.getTitle());
+                if (keyOpt.isEmpty()) return;
+                key = keyOpt.get();
+                menu = containerScreen.getMenu();
+                ProfileSession.getInstance().ensureLoaded();
+            } else {
+                return;
+            }
 
             if (key.type() == StorageKey.Type.RIFT) {
-                discoverRiftPages(containerScreen.getTitle());
+                discoverRiftPages(screen.getTitle());
             }
 
             IndexScanner scanner = key.type() == StorageKey.Type.STORAGE_INDEX ? new IndexScanner() : null;

@@ -1,5 +1,6 @@
 package com.github.kdgaming0.enhancedstorage.storage.data;
 
+import com.github.kdgaming0.enhancedstorage.storage.io.AtomicFiles;
 import com.github.kdgaming0.enhancedstorage.storage.io.ProfileScopedStore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -8,6 +9,8 @@ import net.minecraft.nbt.*;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.item.ItemStack;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -27,10 +30,6 @@ public final class PageCache extends ProfileScopedStore {
 
     private final Map<StorageKey, CachedPage> pages = new ConcurrentHashMap<>();
     private final Set<StorageKey> knownPages = ConcurrentHashMap.newKeySet();
-
-    // Saved form of each page, so a save only encodes the pages that changed.
-    // The tags are shared with background writes and must never be modified.
-    private final Map<StorageKey, EncodedPage> encoded = new ConcurrentHashMap<>();
 
     private volatile RegistryAccess opsSource;
     private volatile RegistryOps<Tag> ops;
@@ -88,7 +87,7 @@ public final class PageCache extends ProfileScopedStore {
 
         CachedPage existing = pages.get(key);
         if (existing == null || !stacksMatch(existing.items(), items)) {
-            pages.put(key, new CachedPage(List.copyOf(items), System.currentTimeMillis()));
+            pages.put(key, CachedPage.of(List.copyOf(items), System.currentTimeMillis()));
             changed = true;
         }
 
@@ -124,7 +123,6 @@ public final class PageCache extends ProfileScopedStore {
         });
         if (!dropped.isEmpty()) {
             changed = true;
-            encoded.keySet().retainAll(pages.keySet());
             LOGGER.info("Storage index no longer lists {}; dropping cached contents", dropped);
         }
 
@@ -133,37 +131,70 @@ public final class PageCache extends ProfileScopedStore {
     }
 
     @Override
+    public void save(Path profileDir) {
+        if (!isDirty()) return;
+        if (!isLoaded()) {
+            LOGGER.debug("Not saving {}: never loaded, would risk overwriting real data", fileName());
+            return;
+        }
+
+        RegistryOps<Tag> snapshotOps;
+        try {
+            snapshotOps = ops();
+        } catch (RuntimeException e) {
+            LOGGER.error("Failed to save {}", fileName(), e);
+            return;
+        }
+
+        clearDirty();
+        Set<StorageKey> knownSnapshot = Set.copyOf(knownPages);
+        Map<StorageKey, CachedPage> pagesSnapshot = Map.copyOf(pages);
+        Path file = profileDir.resolve(fileName());
+        int fileVersion = version();
+
+        // Encode ItemStacks and compress NBT on the background writer thread to avoid main-thread hitches
+        // and eliminate keeping a duplicate NBT copy of every page in RAM.
+        AtomicFiles.executeAsync(() -> {
+            try {
+                CompoundTag root = new CompoundTag();
+                encodeSnapshot(root, knownSnapshot, pagesSnapshot, snapshotOps);
+                root.putInt("version", fileVersion);
+                AtomicFiles.write(file, root);
+            } catch (IOException | RuntimeException e) {
+                markDirty();
+                LOGGER.error("Failed to save {}", fileName(), e);
+            }
+        });
+    }
+
+    @Override
     protected void writeTo(CompoundTag root) {
+        encodeSnapshot(root, knownPages, pages, ops());
+    }
+
+    private static void encodeSnapshot(CompoundTag root, Set<StorageKey> knownSnapshot,
+                                       Map<StorageKey, CachedPage> pagesSnapshot, RegistryOps<Tag> snapshotOps) {
         ListTag known = new ListTag();
-        for (StorageKey key : knownPages) {
+        for (StorageKey key : knownSnapshot) {
             known.add(StringTag.valueOf(key.id()));
         }
         root.put(KNOWN_KEY, known);
 
         CompoundTag pagesTag = new CompoundTag();
-        pages.forEach((key, page) -> {
+        pagesSnapshot.forEach((key, page) -> {
             CompoundTag pageTag = new CompoundTag();
-            pageTag.put(ITEMS_KEY, encodedItems(key, page));
+            ListTag list = new ListTag();
+            for (ItemStack stack : page.items()) {
+                // On failure, store an empty slot so the other items keep their positions.
+                list.add(ItemStack.OPTIONAL_CODEC.encodeStart(snapshotOps, stack)
+                        .resultOrPartial(err -> LOGGER.warn("Failed to encode stack in {}: {}", key.id(), err))
+                        .orElseGet(CompoundTag::new));
+            }
+            pageTag.put(ITEMS_KEY, list);
             pageTag.putLong(CAPTURED_KEY, page.capturedAt());
             pagesTag.put(key.id(), pageTag);
         });
         root.put(PAGES_KEY, pagesTag);
-    }
-
-    private ListTag encodedItems(StorageKey key, CachedPage page) {
-        EncodedPage cached = encoded.get(key);
-        if (cached != null && cached.source() == page) return cached.items();
-
-        RegistryOps<Tag> ops = ops();
-        ListTag list = new ListTag();
-        for (ItemStack stack : page.items()) {
-            // On failure, store an empty slot so the other items keep their positions.
-            list.add(ItemStack.OPTIONAL_CODEC.encodeStart(ops, stack)
-                    .resultOrPartial(err -> LOGGER.warn("Failed to encode stack in {}: {}", key.id(), err))
-                    .orElseGet(CompoundTag::new));
-        }
-        encoded.put(key, new EncodedPage(page, list));
-        return list;
     }
 
     @Override
@@ -208,9 +239,8 @@ public final class PageCache extends ProfileScopedStore {
         }
 
         long captured = pageTag.getLong(CAPTURED_KEY).orElse(0L);
-        CachedPage page = new CachedPage(List.copyOf(items), captured);
+        CachedPage page = CachedPage.of(List.copyOf(items), captured);
         pages.put(key.get(), page);
-        encoded.put(key.get(), new EncodedPage(page, list));
         knownPages.add(key.get());
     }
 
@@ -218,15 +248,20 @@ public final class PageCache extends ProfileScopedStore {
     protected void clearMemory() {
         pages.clear();
         knownPages.clear();
-        encoded.clear();
     }
 
-    public record CachedPage(List<ItemStack> items, long capturedAt) {
-        public int emptySlots() {
-            return (int) items.stream().filter(ItemStack::isEmpty).count();
+    public void clearRegistryCache() {
+        opsSource = null;
+        ops = null;
+    }
+
+    public record CachedPage(List<ItemStack> items, long capturedAt, int emptySlots) {
+        public static CachedPage of(List<ItemStack> items, long capturedAt) {
+            int empty = 0;
+            for (int i = 0; i < items.size(); i++) {
+                if (items.get(i).isEmpty()) empty++;
+            }
+            return new CachedPage(items, capturedAt, empty);
         }
-    }
-
-    private record EncodedPage(CachedPage source, ListTag items) {
     }
 }

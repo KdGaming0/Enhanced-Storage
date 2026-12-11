@@ -420,8 +420,15 @@ public class StorageOverlayLayout {
         if (!(first instanceof PageCardComponent)) {
             return new RowFlow.Box(first.getWidth(), 0, isFillSpacer(first));
         }
-        return RowFlow.Box.column(group.stream().map(cell -> new RowFlow.Box(cell.getWidth(), cell.getHeight())).toList(),
-                spacing);
+        if (group.size() == 1) {
+            return new RowFlow.Box(first.getWidth(), first.getHeight());
+        }
+        List<RowFlow.Box> parts = new ArrayList<>(group.size());
+        for (int i = 0; i < group.size(); i++) {
+            GridCellComponent cell = group.get(i);
+            parts.add(new RowFlow.Box(cell.getWidth(), cell.getHeight()));
+        }
+        return RowFlow.Box.column(parts, spacing);
     }
 
     static boolean isBoundary(GridCellComponent cell) {
@@ -451,13 +458,14 @@ public class StorageOverlayLayout {
         }
     }
 
-    private static boolean nameMatches(String name, String query) {
+    private static boolean nameMatchesNormalized(String name, String normalizedQuery) {
         return EnhancedStorageConfig.searchPageAndSectionNames
-                && TextUtils.stripString(TextUtils.colorCodes(name)).contains(TextUtils.stripString(query));
+                && TextUtils.stripString(TextUtils.colorCodes(name)).contains(normalizedQuery);
     }
 
-    private static boolean customNameMatches(StorageKey key, String query) {
-        return PageNames.getInstance().get(key).map(name -> nameMatches(name, query)).orElse(false);
+    private static boolean customNameMatchesNormalized(StorageKey key, String normalizedQuery) {
+        return EnhancedStorageConfig.searchPageAndSectionNames
+                && PageNames.getInstance().get(key).map(name -> nameMatchesNormalized(name, normalizedQuery)).orElse(false);
     }
 
     private static int digitKey(int key) {
@@ -829,11 +837,18 @@ public class StorageOverlayLayout {
      */
     public boolean clickReturnsToStorage(double x, double y) {
         if (centeredBounds == null || centeredBounds.contains(x, y)) return false;
-        if (!Rect.contains(getPageOverviewBounds(), x, y)) return true;
+        if (!isOverPageOverview(x, y)) return true;
         for (PageCardComponent card : visibleCards) {
-            if (card.isPlaceholder() && card.bounds().contains(x, y)) return false;
+            if (card.isPlaceholder() && card.contains(x, y)) return false;
         }
         return true;
+    }
+
+    private boolean isOverPageOverview(double x, double y) {
+        if (pageOverview == null) return false;
+        int left = pageOverview.getX();
+        int top = pageOverview.getY();
+        return x >= left && x < left + pageOverview.getWidth() && y >= top && y < top + pageOverview.getHeight();
     }
 
     /**
@@ -1686,7 +1701,7 @@ public class StorageOverlayLayout {
         viewport.setBackgroundPainter(this::paintSectionFrames);
         viewport.setHoverBlock(coveredHoverBlock);
         viewport.setPageLayer(this::pageLayerEnabled,
-                () -> new PageLayerInputs(state.getOpenKey(), CopyHighlight.target(), state.valueShownKeys()));
+                () -> new PageLayerInputs(state.getOpenKey(), CopyHighlight.targetIdentity(), state.valueShownVersion()));
         this.pageOverview = viewport;
 
         reflowRows(activeQuery());
@@ -2117,6 +2132,7 @@ public class StorageOverlayLayout {
      */
     private void reflowRows(String query) {
         boolean searching = !query.isBlank();
+        String normalizedQuery = searching ? ItemSearch.normalizeQuery(query) : "";
         boolean dim = searching && EnhancedStorageConfig.searchMode == EnhancedStorageConfig.SearchMode.DIM;
         boolean copyFilter = !copyFilterTarget.isEmpty();
         searchMisses.clear();
@@ -2132,7 +2148,7 @@ public class StorageOverlayLayout {
                 sectionMatches = 0;
             }
             if (cell instanceof SectionHeaderComponent header) {
-                sectionNameMatches = searching && nameMatches(header.entry().name(), query);
+                sectionNameMatches = searching && nameMatchesNormalized(header.entry().name(), normalizedQuery);
             } else if (cell instanceof SectionEndComponent) {
                 sectionNameMatches = false;
             }
@@ -2140,16 +2156,15 @@ public class StorageOverlayLayout {
             if (cell instanceof PageCardComponent card) {
                 // Filtering by a held item hides the page whatever the search says.
                 if (copyFilter && !containsCopy(card)) continue;
-                boolean itemMatch = searching && pageMatches(card.getKey(), query);
-                boolean nameMatch = sectionNameMatches || (searching && customNameMatches(card.getKey(), query));
-                // A page found by its name is the result, so the items aren't dimmed.
-                card.applySearch(itemMatch || !nameMatch ? query : "");
+                boolean itemMatch = searching && pageMatchesNormalized(card.getKey(), query, normalizedQuery);
+                boolean nameMatch = sectionNameMatches || (searching && customNameMatchesNormalized(card.getKey(), normalizedQuery));
                 if (itemMatch || nameMatch) sectionMatches++;
-                if (!searching || card.isLive() || card.isPlaceholder() || itemMatch || nameMatch) {
+                boolean keep = !searching || card.isLive() || card.isPlaceholder() || itemMatch || nameMatch;
+                if (keep || dim) {
+                    // A page found by its name is the result, so the items aren't dimmed.
+                    card.applySearchNormalized(itemMatch || !nameMatch ? normalizedQuery : "");
                     shown.add(card);
-                } else if (dim) {
-                    shown.add(card);
-                    searchMisses.add(card);
+                    if (!keep) searchMisses.add(card);
                 }
             } else if ((!copyFilter && (!searching || dim)) || isBoundary(cell)) {
                 shown.add(cell);
@@ -2398,11 +2413,13 @@ public class StorageOverlayLayout {
 
     private @Nullable NavigationRowComponent navigationRowAt(double x, double y) {
         if (navigationList == null) return null;
-        Rect list = new Rect(navigationList.getX(), navigationList.getY(),
-                navigationList.getWidth(), navigationList.getHeight());
-        if (!list.contains(x, y)) return null;
+        int left = navigationList.getX();
+        int top = navigationList.getY();
+        if (x < left || x >= left + navigationList.getWidth() || y < top || y >= top + navigationList.getHeight()) {
+            return null;
+        }
         for (IComponent component : navigationList.getComponents()) {
-            if (component instanceof NavigationRowComponent row && row.bounds().contains(x, y)) return row;
+            if (component instanceof NavigationRowComponent row && row.contains(x, y)) return row;
         }
         return null;
     }
@@ -2568,10 +2585,10 @@ public class StorageOverlayLayout {
             return;
         }
 
-        if (!Rect.contains(getPageOverviewBounds(), mouseX, mouseY)) return;
+        if (!isOverPageOverview(mouseX, mouseY)) return;
         if (titleStyle() == EnhancedStorageConfig.PageTitleStyle.HIDDEN) {
             for (PageCardComponent card : visibleCards) {
-                if (!card.bounds().contains(mouseX, mouseY)) continue;
+                if (!card.contains(mouseX, mouseY)) continue;
                 if (!pageItemAt(card, mouseX, mouseY).isEmpty()) return;
                 String name = PageNames.getInstance().displayName(card.getKey());
                 graphics.setComponentTooltipForNextFrame(font, List.of(
@@ -2582,7 +2599,7 @@ public class StorageOverlayLayout {
             }
         }
         for (GridCellComponent cell : visibleCells) {
-            if (!(cell instanceof SectionHeaderComponent header) || !header.bounds().contains(mouseX, mouseY)) continue;
+            if (!(cell instanceof SectionHeaderComponent header) || !header.contains(mouseX, mouseY)) continue;
             if (!header.isCollapsed() || !copyFilterTarget.isEmpty() || header.isOverArrow(mouseX, mouseY)
                     || header.isOverGrip(mouseX, mouseY) || header.isOverTrash(mouseX, mouseY)) return;
 
@@ -2598,7 +2615,7 @@ public class StorageOverlayLayout {
     }
 
     private @Nullable PageCardComponent valueButtonAt(double x, double y) {
-        if (!Rect.contains(getPageOverviewBounds(), x, y)) return null;
+        if (!isOverPageOverview(x, y)) return null;
         for (PageCardComponent card : visibleCards) {
             if (card.isOverValueButton(x, y)) return card;
         }
@@ -2626,9 +2643,9 @@ public class StorageOverlayLayout {
 
     public ItemStack hoveredCachedStack(double x, double y) {
         if (isOverCenteredPage(x, y) || isOverFloating(x, y)) return ItemStack.EMPTY;
-        if (!Rect.contains(getPageOverviewBounds(), x, y)) return ItemStack.EMPTY;
+        if (!isOverPageOverview(x, y)) return ItemStack.EMPTY;
         for (PageCardComponent card : visibleCards) {
-            if (card.bounds().contains(x, y)) return card.stackAt(x, y);
+            if (card.contains(x, y)) return card.stackAt(x, y);
         }
         return ItemStack.EMPTY;
     }
@@ -2753,9 +2770,9 @@ public class StorageOverlayLayout {
         return emptyRow;
     }
 
-    private boolean pageMatches(StorageKey key, String query) {
+    private boolean pageMatchesNormalized(StorageKey key, String query, String normalizedQuery) {
         if (!query.equals(pageMatchQuery)) {
-            if (TextUtils.stripString(query).startsWith(TextUtils.stripString(pageMatchQuery))) {
+            if (normalizedQuery.startsWith(TextUtils.stripString(pageMatchQuery))) {
                 pageMatchCache.entrySet().removeIf(Map.Entry::getValue);
             } else {
                 pageMatchCache.clear();
@@ -2766,9 +2783,17 @@ public class StorageOverlayLayout {
         Boolean known = pageMatchCache.get(key);
         if (known != null) return known;
 
-        boolean result = PageCache.getInstance().get(key)
-                .map(page -> ItemSearch.anyMatch(page.items(), query))
-                .orElse(false);
+        boolean result = false;
+        PageCache.CachedPage page = PageCache.getInstance().get(key).orElse(null);
+        if (page != null) {
+            List<ItemStack> items = page.items();
+            for (int i = 0; i < items.size(); i++) {
+                if (ItemSearch.matchesNormalized(items.get(i), normalizedQuery)) {
+                    result = true;
+                    break;
+                }
+            }
+        }
         pageMatchCache.put(key, result);
         return result;
     }
@@ -2836,7 +2861,7 @@ public class StorageOverlayLayout {
     public record EditNotice(String title, String detail) {
     }
 
-    private record PageLayerInputs(@Nullable StorageKey openKey, ItemStack copyTarget, Set<StorageKey> valueShown) {
+    private record PageLayerInputs(@Nullable StorageKey openKey, Object copyTargetIdentity, int valueShownVersion) {
     }
 
     record SectionSlot(int index, int x, int lineY, int width) {

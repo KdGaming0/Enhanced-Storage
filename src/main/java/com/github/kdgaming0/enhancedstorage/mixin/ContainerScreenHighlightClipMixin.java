@@ -34,7 +34,17 @@ public abstract class ContainerScreenHighlightClipMixin {
     )
     private void enhancedstorage$clipHighlightBack(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics,
                                                    Operation<Void> original) {
-        enhancedstorage$clipped(graphics, () -> original.call(screen, graphics));
+        Rect clip = enhancedstorage$highlightClip();
+        if (clip == null) {
+            original.call(screen, graphics);
+            return;
+        }
+        graphics.enableScissor(clip.x() - leftPos, clip.y() - topPos, clip.right() - leftPos, clip.bottom() - topPos);
+        try {
+            original.call(screen, graphics);
+        } finally {
+            graphics.disableScissor();
+        }
     }
 
     @WrapOperation(
@@ -46,20 +56,14 @@ public abstract class ContainerScreenHighlightClipMixin {
     )
     private void enhancedstorage$clipHighlightFront(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics,
                                                     Operation<Void> original) {
-        enhancedstorage$clipped(graphics, () -> original.call(screen, graphics));
-    }
-
-    @Unique
-    private void enhancedstorage$clipped(GuiGraphicsExtractor graphics, Runnable draw) {
         Rect clip = enhancedstorage$highlightClip();
         if (clip == null) {
-            draw.run();
+            original.call(screen, graphics);
             return;
         }
-
         graphics.enableScissor(clip.x() - leftPos, clip.y() - topPos, clip.right() - leftPos, clip.bottom() - topPos);
         try {
-            draw.run();
+            original.call(screen, graphics);
         } finally {
             graphics.disableScissor();
         }

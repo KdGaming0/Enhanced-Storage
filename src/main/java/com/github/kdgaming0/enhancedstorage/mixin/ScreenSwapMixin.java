@@ -3,6 +3,7 @@ package com.github.kdgaming0.enhancedstorage.mixin;
 import com.github.kdgaming0.enhancedstorage.config.EnhancedStorageConfig;
 import com.github.kdgaming0.enhancedstorage.screen.StorageContainerScreen;
 import com.github.kdgaming0.enhancedstorage.storage.data.StorageKey;
+import com.github.kdgaming0.enhancedstorage.storage.profile.ProfileSession;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
@@ -40,6 +41,7 @@ public abstract class ScreenSwapMixin {
         StorageKey key = StorageKey.fromTitle(chest.getTitle()).orElse(null);
         if (key == null || !isOverlayEnabled(key)) return screen;
 
+        ProfileSession.getInstance().ensureLoaded();
         return new StorageContainerScreen(chest.getMenu(), player.getInventory(), chest.getTitle(), key);
     }
 }

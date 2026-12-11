@@ -38,6 +38,20 @@ public final class AtomicFiles {
         writeAtomically(file, tmp -> Files.writeString(tmp, text));
     }
 
+    public static void writeStringAsync(Path file, String text) {
+        WRITER.execute(() -> {
+            try {
+                writeString(file, text);
+            } catch (IOException | RuntimeException e) {
+                LOGGER.error("Failed to write {}", file, e);
+            }
+        });
+    }
+
+    public static void executeAsync(Runnable task) {
+        WRITER.execute(task);
+    }
+
     /**
      * Writes on the background thread. {@code tag} must not be modified afterwards.
      */

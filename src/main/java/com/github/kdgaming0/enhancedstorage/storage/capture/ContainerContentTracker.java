@@ -4,10 +4,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
-import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Tracks which container menus have received their contents from the server.
@@ -17,12 +15,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <p>State is kept per menu object, not per container id. The server reuses
  * ids, but every opened screen gets a brand new menu, so nothing can go stale.
- * The map is weak, so closed menus are forgotten automatically.</p>
+ * The map is weak, so closed menus are forgotten automatically. All callers run
+ * on the main client thread.</p>
  */
 public final class ContainerContentTracker {
 
-    private static final Map<AbstractContainerMenu, State> states =
-            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<AbstractContainerMenu, State> states = new WeakHashMap<>();
 
     private ContainerContentTracker() {
     }
@@ -34,9 +32,13 @@ public final class ContainerContentTracker {
         AbstractContainerMenu menu = menuWithId(containerId);
         if (menu == null) return;
 
-        State state = states.computeIfAbsent(menu, _ -> new State());
+        State state = states.get(menu);
+        if (state == null) {
+            state = new State();
+            states.put(menu, state);
+        }
         state.received = true;
-        state.changed.set(true);
+        state.changed = true;
     }
 
     // ------------------------------------------------------------------
@@ -59,7 +61,7 @@ public final class ContainerContentTracker {
     public static void markLocalChange(AbstractContainerMenu menu) {
         State state = states.get(menu);
         if (state != null && state.received) {
-            state.changed.set(true);
+            state.changed = true;
         }
     }
 
@@ -77,7 +79,9 @@ public final class ContainerContentTracker {
      */
     public static boolean consumeChanged(AbstractContainerMenu menu) {
         State state = states.get(menu);
-        return state != null && state.changed.getAndSet(false);
+        if (state == null || !state.changed) return false;
+        state.changed = false;
+        return true;
     }
 
     /**
@@ -89,14 +93,15 @@ public final class ContainerContentTracker {
 
     /**
      * The menu a container packet is talking about: the player's currently open menu,
-     * if its id matches. Packets for any other id are stale and are ignored.
+     * if its id matches. Player inventory (id 0) and stale ids are ignored.
      */
     private static AbstractContainerMenu menuWithId(int containerId) {
+        if (containerId == 0) return null;
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) return null;
 
         AbstractContainerMenu menu = player.containerMenu;
-        return menu.containerId == containerId ? menu : null;
+        return (menu != player.inventoryMenu && menu.containerId == containerId) ? menu : null;
     }
 
     // ------------------------------------------------------------------
@@ -104,7 +109,7 @@ public final class ContainerContentTracker {
     // ------------------------------------------------------------------
 
     private static final class State {
-        final AtomicBoolean changed = new AtomicBoolean();
-        volatile boolean received;
+        boolean changed;
+        boolean received;
     }
 }

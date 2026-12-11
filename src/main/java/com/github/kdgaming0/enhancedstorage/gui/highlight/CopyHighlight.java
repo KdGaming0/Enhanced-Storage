@@ -86,6 +86,21 @@ public final class CopyHighlight {
     }
 
     /**
+     * Value-based identity of the current copy-highlight target, so layers don't redraw when hovering
+     * between two different stacks of the same item.
+     */
+    public static Object targetIdentity() {
+        return target.isEmpty() ? NONE : identity(target);
+    }
+
+    public static void clear() {
+        hovered = ItemStack.EMPTY;
+        target = ItemStack.EMPTY;
+        locked = false;
+        tooltipsHidden = false;
+    }
+
+    /**
      * True while there is an item whose copies are highlighted; check it before reading a stack just to test it.
      */
     public static boolean hasTarget() {

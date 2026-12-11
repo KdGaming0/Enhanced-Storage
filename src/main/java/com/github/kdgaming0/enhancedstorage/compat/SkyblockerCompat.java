@@ -11,6 +11,9 @@ import net.minecraft.util.Util;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.text.NumberFormat;
 import java.util.*;
@@ -38,10 +41,11 @@ public final class SkyblockerCompat {
     // Used only if Skyblocker's own number formats can't be read.
     private static final NumberFormat SHORT_FALLBACK = Util.make(
             NumberFormat.getCompactNumberInstance(Locale.US, NumberFormat.Style.SHORT), f -> f.setMaximumFractionDigits(1));
+    private static final NumberFormat INTEGER_FALLBACK = NumberFormat.getIntegerInstance(Locale.US);
 
     private static boolean failed;
-    private static @Nullable Method getItemNetworth;
-    private static @Nullable Method networthPrice;
+    private static @Nullable MethodHandle getItemNetworth;
+    private static @Nullable MethodHandle networthPrice;
     private static final Map<StorageKey, Priced> values = new HashMap<>();
 
     /**
@@ -50,10 +54,25 @@ public final class SkyblockerCompat {
     public record PageValue(long coins, boolean incomplete) {
     }
 
-    private record Priced(PageCache.CachedPage page, PageValue value, long at) {
+    private static final class Priced {
+        final PageCache.CachedPage page;
+        final PageValue value;
+        final long at;
+        @Nullable ChatFormatting cachedColor;
+        @Nullable Component cachedShortText;
+
+        Priced(PageCache.CachedPage page, PageValue value, long at) {
+            this.page = page;
+            this.value = value;
+            this.at = at;
+        }
     }
 
     private SkyblockerCompat() {
+    }
+
+    public static void clearCache() {
+        values.clear();
     }
 
     /**
@@ -69,33 +88,57 @@ public final class SkyblockerCompat {
      * to call every frame.
      */
     public static Optional<PageValue> pageValue(StorageKey key) {
-        if (!pageValueEnabled()) return Optional.empty();
+        Priced priced = priced(key);
+        return priced == null ? Optional.empty() : Optional.of(priced.value);
+    }
+
+    /**
+     * Cached short form for the page title row, avoiding per-frame {@code NumberFormat} and {@code Component}
+     * allocations on live/hovered cards.
+     */
+    public static Component shortTextFor(StorageKey key) {
+        Priced priced = priced(key);
+        if (priced == null) return Component.empty();
+        ChatFormatting col = color(priced.value);
+        if (priced.cachedShortText == null || priced.cachedColor != col) {
+            priced.cachedColor = col;
+            priced.cachedShortText = formatShort(priced.value, col);
+        }
+        return priced.cachedShortText;
+    }
+
+    private static @Nullable Priced priced(StorageKey key) {
+        if (!pageValueEnabled()) return null;
         Optional<PageCache.CachedPage> page = PageCache.getInstance().get(key);
-        if (page.isEmpty()) return Optional.empty();
+        if (page.isEmpty()) return null;
 
         long now = Util.getMillis();
         Priced priced = values.get(key);
-        long maxAge = priced != null && priced.value().incomplete() ? REPRICE_INCOMPLETE_MS : REPRICE_MS;
-        if (priced == null || priced.page() != page.get() || now - priced.at() > maxAge) {
+        long maxAge = priced != null && priced.value.incomplete() ? REPRICE_INCOMPLETE_MS : REPRICE_MS;
+        if (priced == null || priced.page != page.get() || now - priced.at > maxAge) {
             PageValue value = price(page.get().items());
-            if (value == null) return Optional.empty();
+            if (value == null) return null;
             priced = new Priced(page.get(), value, now);
             values.put(key, priced);
         }
-        return Optional.of(priced.value());
+        return priced;
     }
 
     /**
      * Short form for the page title row, like {@code 12.3M}, in Skyblocker's Chest Value colours.
      */
     public static Component shortText(PageValue value) {
+        return formatShort(value, color(value));
+    }
+
+    private static Component formatShort(PageValue value, ChatFormatting col) {
         String text;
         try {
             text = de.hysky.skyblocker.utils.Formatters.SHORT_FLOAT_NUMBERS.format(value.coins());
         } catch (LinkageError | RuntimeException e) {
             text = SHORT_FALLBACK.format(value.coins());
         }
-        return Component.literal(text).withStyle(color(value));
+        return Component.literal(text).withStyle(col);
     }
 
     /**
@@ -106,7 +149,7 @@ public final class SkyblockerCompat {
         try {
             text = de.hysky.skyblocker.utils.Formatters.INTEGER_NUMBERS.format(value.coins());
         } catch (LinkageError | RuntimeException e) {
-            text = NumberFormat.getIntegerInstance(Locale.US).format(value.coins());
+            text = INTEGER_FALLBACK.format(value.coins());
         }
         return Component.literal(text + " Coins").withStyle(color(value));
     }
@@ -131,11 +174,11 @@ public final class SkyblockerCompat {
                 String apiId = ((de.hysky.skyblocker.injected.SkyblockerStack) (Object) stack).getSkyblockApiId();
                 if (apiId == null || apiId.isEmpty()) continue;
                 if (de.hysky.skyblocker.utils.ItemUtils.getItemPrice(apiId).isEmpty()) incomplete = true;
-                Object result = getItemNetworth.invoke(null, stack, stack.getCount());
-                total += ((Number) networthPrice.invoke(result)).doubleValue();
+                Object result = getItemNetworth.invokeExact(stack, stack.getCount());
+                total += (double) networthPrice.invokeExact(result);
             }
             return new PageValue((long) total, incomplete);
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+        } catch (Throwable e) {
             fail("pricing a page failed", e);
             return null;
         }
@@ -145,10 +188,12 @@ public final class SkyblockerCompat {
         if (failed) return false;
         if (getItemNetworth != null) return true;
         try {
+            MethodHandles.Lookup lookup = MethodHandles.lookup();
             Class<?> calculator = Class.forName("de.hysky.skyblocker.utils.networth.NetworthCalculator");
             Method networth = calculator.getMethod("getItemNetworth", ItemStack.class, int.class);
-            networthPrice = networth.getReturnType().getMethod("price");
-            getItemNetworth = networth;
+            Method priceMethod = networth.getReturnType().getMethod("price");
+            networthPrice = lookup.unreflect(priceMethod).asType(MethodType.methodType(double.class, Object.class));
+            getItemNetworth = lookup.unreflect(networth).asType(MethodType.methodType(Object.class, ItemStack.class, int.class));
             return true;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             fail("Skyblocker's networth calculator wasn't found", e);

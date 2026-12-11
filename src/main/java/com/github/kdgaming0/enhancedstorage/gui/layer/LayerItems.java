@@ -70,6 +70,11 @@ public final class LayerItems {
         return EnhancedStorageConfig.animatedItemRefreshRate.intervalMillis <= 0;
     }
 
+    public static void clearFrame() {
+        frame = null;
+        redrawnIn = null;
+    }
+
     /**
      * Runs {@code extraction} with animated items deferred and returns them. Items lying fully inside
      * {@code drawnHere} are drawn right away instead: that area is being drawn live, such as the hovered gap.

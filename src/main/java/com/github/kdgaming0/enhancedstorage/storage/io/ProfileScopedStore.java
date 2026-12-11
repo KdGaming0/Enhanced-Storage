@@ -17,12 +17,18 @@ public abstract class ProfileScopedStore {
     private final String fileName;
     private final int version;
 
+    private static volatile int globalMutationVersion;
+
     private volatile boolean dirty;
     private volatile boolean loaded;
 
     protected ProfileScopedStore(String fileName, int version) {
         this.fileName = fileName;
         this.version = version;
+    }
+
+    public static int globalMutationVersion() {
+        return globalMutationVersion;
     }
 
     protected abstract void writeTo(CompoundTag root);
@@ -34,6 +40,21 @@ public abstract class ProfileScopedStore {
     // Subclasses call this whenever their data changes, so the next save actually writes.
     protected final void markDirty() {
         dirty = true;
+        globalMutationVersion++;
+    }
+
+    protected final void clearDirty() {
+        dirty = false;
+    }
+
+    protected final int version() {
+        return version;
+    }
+
+    public void unload() {
+        loaded = false;
+        dirty = false;
+        clearMemory();
     }
 
     public boolean isDirty() {
@@ -49,9 +70,6 @@ public abstract class ProfileScopedStore {
     }
 
     public void load(Path profileDir) {
-        // A save still in flight could otherwise land after we read the file.
-        AtomicFiles.awaitWrites();
-
         loaded = false;
         clearMemory();
         dirty = false;

@@ -49,7 +49,13 @@ public final class ProfileIdRequester {
     }
 
     private static boolean onGameMessage(Component message) {
-        String text = TextUtils.stripText(message);
+        if (message == null) return true;
+        String raw = message.getString();
+        // Fast reject: almost all chat messages are neither a Profile ID line nor our suggest line.
+        if (suppressProfileIdOutputTicks <= 0 && !containsProfileIdHint(raw)) {
+            return true;
+        }
+        String text = TextUtils.stripString(raw);
 
         // Hide the optional "click this to suggest it in chat" line produced by our request.
         if (suppressProfileIdOutputTicks > 0 && text.contains(SUGGEST_LINE)) {
@@ -69,6 +75,17 @@ public final class ProfileIdRequester {
 
         // Hides the profile ID if it was produced by our /profileid command.
         return !wasOurRequest;
+    }
+
+    private static boolean containsProfileIdHint(String raw) {
+        int colon = raw.indexOf(':');
+        if (colon < 10) return false;
+        // Case-insensitive search for "profile" before the colon.
+        int limit = colon - 7;
+        for (int i = 0; i <= limit; i++) {
+            if (raw.regionMatches(true, i, "profile", 0, 7)) return true;
+        }
+        return false;
     }
 
     private static void tick(Minecraft client) {

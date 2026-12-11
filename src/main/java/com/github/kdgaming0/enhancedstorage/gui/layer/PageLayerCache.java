@@ -65,7 +65,7 @@ public final class PageLayerCache {
     public static final PageLayerCache PAGES = new PageLayerCache("Enhanced Storage page layer");
     public static final PageLayerCache ANIMATED = new PageLayerCache("Enhanced Storage animated item layer");
     public static final PageLayerCache SLOTS = new PageLayerCache("Enhanced Storage live slot layer");
-    private static final long RELEASE_AFTER_IDLE_MS = 10_000;
+    private static final long RELEASE_AFTER_IDLE_MS = 5_000;
     private static final List<PageLayerCache> ALL = List.of(PAGES, ANIMATED, SLOTS);
 
     private static boolean rendering;
@@ -93,9 +93,30 @@ public final class PageLayerCache {
     }
 
     /**
+     * Fast check for {@code GuiRendererMixin}: avoids allocating the renderer factory lambda when no layer is active.
+     */
+    public static boolean hasWork() {
+        return PAGES.hasWorkLocal() || ANIMATED.hasWorkLocal() || SLOTS.hasWorkLocal();
+    }
+
+    private boolean hasWorkLocal() {
+        return pendingExtractor != null || target != null || renderer != null;
+    }
+
+    /**
+     * Releases the transient layers ({@link #ANIMATED} and {@link #SLOTS}) right away when storage closes,
+     * keeping only {@link #PAGES} warm for the short idle window so quick re-opens stay instant.
+     */
+    public static void releaseTransientLayers() {
+        ANIMATED.release();
+        SLOTS.release();
+    }
+
+    /**
      * The render target to draw into instead of the main one, when {@code guiRenderer} is a layer renderer.
      */
     public static @Nullable RenderTarget targetFor(GuiRenderer guiRenderer) {
+        if (!rendering) return null;
         for (PageLayerCache cache : ALL) {
             if (guiRenderer == cache.renderer) return cache.target;
         }
@@ -103,6 +124,7 @@ public final class PageLayerCache {
     }
 
     public static boolean isLayerRenderer(GuiRenderer guiRenderer) {
+        if (!rendering) return false;
         for (PageLayerCache cache : ALL) {
             if (guiRenderer == cache.renderer) return true;
         }
@@ -205,13 +227,16 @@ public final class PageLayerCache {
         if (layer == null) return;
         int scale = Minecraft.getInstance().getWindow().getGuiScale();
         // The layer was drawn with the same pose, so sample where the pose put these corners.
-        Vector2f from = main.pose().transformPosition(x0, y0, new Vector2f());
-        Vector2f to = main.pose().transformPosition(x1, y1, new Vector2f());
-        float u0 = from.x * scale / layer.width;
-        float u1 = to.x * scale / layer.width;
+        Matrix3x2f pose = main.pose();
+        float fromX = pose.m00() * x0 + pose.m10() * y0 + pose.m20();
+        float fromY = pose.m01() * x0 + pose.m11() * y0 + pose.m21();
+        float toX = pose.m00() * x1 + pose.m10() * y1 + pose.m20();
+        float toY = pose.m01() * x1 + pose.m11() * y1 + pose.m21();
+        float u0 = fromX * scale / layer.width;
+        float u1 = toX * scale / layer.width;
         // Render targets are stored bottom-up.
-        float v0 = 1.0F - from.y * scale / layer.height;
-        float v1 = 1.0F - to.y * scale / layer.height;
+        float v0 = 1.0F - fromY * scale / layer.height;
+        float v1 = 1.0F - toY * scale / layer.height;
         main.guiRenderState.addGuiElement(new BlitRenderState(
                 RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
                 TextureSetup.singleTexture(layer.getColorTextureView(), RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST)),

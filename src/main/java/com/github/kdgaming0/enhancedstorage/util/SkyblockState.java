@@ -1,10 +1,12 @@
 package com.github.kdgaming0.enhancedstorage.util;
 
+import com.github.kdgaming0.enhancedstorage.storage.profile.ProfileSession;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.azureaaron.hmapi.events.HypixelPacketEvents;
 import net.azureaaron.hmapi.network.HypixelNetworking;
 import net.azureaaron.hmapi.network.packet.v1.s2c.LocationUpdateS2CPacket;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.minecraft.client.Minecraft;
 import net.minecraft.util.Util;
 
 public final class SkyblockState {
@@ -21,7 +23,11 @@ public final class SkyblockState {
         HypixelPacketEvents.LOCATION_UPDATE.register(packet -> {
             if (!(packet instanceof LocationUpdateS2CPacket location)) return;
 
-            inSkyblock = location.serverType().map("SKYBLOCK"::equals).orElse(false);
+            boolean nowSkyblock = location.serverType().map("SKYBLOCK"::equals).orElse(false);
+            inSkyblock = nowSkyblock;
+            if (nowSkyblock) {
+                Minecraft.getInstance().execute(() -> ProfileSession.getInstance().onEnterSkyblock());
+            }
         });
 
         // Do not carry a SkyBlock result into a later connection.

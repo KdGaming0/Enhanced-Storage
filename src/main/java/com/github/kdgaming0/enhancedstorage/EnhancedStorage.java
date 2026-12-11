@@ -1,6 +1,7 @@
 package com.github.kdgaming0.enhancedstorage;
 
 import com.github.kdgaming0.enhancedstorage.command.EnhancedStorageCommand;
+import com.github.kdgaming0.enhancedstorage.compat.SkyblockerCompat;
 import com.github.kdgaming0.enhancedstorage.config.CustomSoundField;
 import com.github.kdgaming0.enhancedstorage.config.EnhancedStorageConfig;
 import com.github.kdgaming0.enhancedstorage.config.LayoutSpacing;
@@ -38,6 +39,7 @@ public class EnhancedStorage implements ClientModInitializer {
                 PageLayout.getInstance(), PageWidths.getInstance());
 
         StorageEvents.PROFILE_CHANGED.subscribe(() -> {
+            SkyblockerCompat.clearCache();
             Minecraft mc = Minecraft.getInstance();
             mc.execute(() -> {
                 if (mc.screen instanceof StorageContainerScreen screen) {

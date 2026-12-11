@@ -72,8 +72,9 @@ public class NavigationRowComponent extends AbstractComponent {
         Font font = Minecraft.getInstance().font;
         int textX = iconX + ICON_SIZE + TEXT_GAP;
         int textWidth = width - textX;
-        this.truncated = font.width(name) > textWidth;
-        this.textEnd = textX + Math.min(font.width(name), textWidth);
+        int nameWidth = font.width(name);
+        this.truncated = nameWidth > textWidth;
+        this.textEnd = textX + Math.min(nameWidth, textWidth);
         int color = open ? OverlayStyle.navActiveTitleColor()
                 : dimmed ? OverlayStyle.navUncachedColor()
                 : section ? OverlayStyle.navEmphasisColor()
@@ -132,8 +133,17 @@ public class NavigationRowComponent extends AbstractComponent {
         return new Rect(getTotalX(), getTotalY(), getWidth(), getHeight());
     }
 
+    public boolean contains(double x, double y) {
+        int left = getTotalX();
+        int top = getTotalY();
+        return x >= left && x < left + getWidth() && y >= top && y < top + getHeight();
+    }
+
     public boolean isOverTriangle(double x, double y) {
-        return section && new Rect(getTotalX(), getTotalY(), ICON_X + ICON_SIZE + 2, HEIGHT).contains(x, y);
+        if (!section) return false;
+        int left = getTotalX();
+        int top = getTotalY();
+        return x >= left && x < left + ICON_X + ICON_SIZE + 2 && y >= top && y < top + HEIGHT;
     }
 
     @Override
@@ -144,7 +154,8 @@ public class NavigationRowComponent extends AbstractComponent {
         if (open)
             blit(graphics, Sprite.NAV_ROW_ACTIVE.id(), x, y, getWidth(), HEIGHT, OverlayStyle.navActiveRowColor());
         // Rows half outside the list are clipped, so only count hover inside the visible part.
-        if (bounds().contains(mouseX, mouseY) && graphics.containsPointInScissor(mouseX, mouseY)) {
+        if (mouseX >= x && mouseX < x + getWidth() && mouseY >= y && mouseY < y + getHeight()
+                && graphics.containsPointInScissor(mouseX, mouseY)) {
             blit(graphics, Sprite.NAV_ROW_HOVER.id(), x, y, getWidth(), HEIGHT, OverlayStyle.titleHoverFill());
             graphics.requestCursor(CursorTypes.POINTING_HAND);
         }

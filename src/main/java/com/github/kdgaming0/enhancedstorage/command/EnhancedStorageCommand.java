@@ -103,6 +103,7 @@ public class EnhancedStorageCommand {
     }
 
     private static int executeTestStorage(CommandContext<FabricClientCommandSource> ctx) {
+        ProfileSession.getInstance().ensureLoaded();
         Minecraft.getInstance().schedule(() -> Minecraft.getInstance().setScreen(new StorageOverlay()));
 
         ctx.getSource().sendFeedback(Component.literal("§a[EnhancedStorage] Opening test storage overlay..."));
@@ -111,11 +112,13 @@ public class EnhancedStorageCommand {
 
 
     private static int executeEdit(boolean rift) {
+        ProfileSession.getInstance().ensureLoaded();
         Minecraft.getInstance().schedule(() -> Minecraft.getInstance().setScreen(StorageOverlay.forEditMode(rift, false)));
         return 1;
     }
 
     private static int executeExport(CommandContext<FabricClientCommandSource> ctx, boolean rift) {
+        ProfileSession.getInstance().ensureLoaded();
         PageLayout.Context context = PageLayout.Context.of(rift);
         LayoutSnapshot layout = StorageOverlayLayout.snapshot(context);
         String name = context.displayName();
@@ -135,6 +138,7 @@ public class EnhancedStorageCommand {
     }
 
     private static int executeImport(boolean rift) {
+        ProfileSession.getInstance().ensureLoaded();
         Minecraft.getInstance().schedule(() -> Minecraft.getInstance().setScreen(StorageOverlay.forImport(rift)));
         return 1;
     }

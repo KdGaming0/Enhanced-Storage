@@ -97,6 +97,10 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
         this.slotPlacer = new LiveSlotPlacer(menu, layout, openKey);
     }
 
+    public StorageKey storageKey() {
+        return openKey;
+    }
+
     private static boolean isRrvWidget(Object o) {
         if (o instanceof SunkRrvRenderable) {
             return true; // treat wrappers as RRV widgets so we can re-process them
@@ -234,7 +238,8 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
     public void extractRenderState(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         autoScrolledToOpenCard = true;
         CopyHighlight.setTarget(hoveredStack(mouseX, mouseY));
-        ItemTotals.update(layout.context(), openKey, () -> liveStacks().iterator());
+        ItemTotals.updateSlots(layout.context(), openKey, this.menu.slots, MenuLayout.containerSlots(this.menu),
+                openKey.type() != StorageKey.Type.STORAGE_INDEX, this.menu.getStateId() * 31 + localSlotChanges);
         layout.updateCopyFilter();
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         if (this.menu.getCarried().isEmpty()) ItemTotals.extractBox(graphics, this.font, mouseX, mouseY);
@@ -243,16 +248,6 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
             refocusRrvSearchBar = false;
             RRVCompat.focusSearchBar(this);
         }
-    }
-
-    private List<ItemStack> liveStacks() {
-        int containerSlots = MenuLayout.containerSlots(this.menu);
-        boolean countContainer = openKey.type() != StorageKey.Type.STORAGE_INDEX;
-        List<ItemStack> stacks = new ArrayList<>(this.menu.slots.size());
-        for (Slot slot : this.menu.slots) {
-            if (countContainer || slot.index >= containerSlots) stacks.add(slot.getItem());
-        }
-        return stacks;
     }
 
     private ItemStack hoveredStack(int mouseX, int mouseY) {
@@ -328,18 +323,45 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
      * drawRrvBelow draws them in the background pass instead, under Skyblocker's Quick Nav tabs.
      */
     private void sinkForeignRrvWidgets() {
-        sunkRrvWidgets.clear();
         if (!(this instanceof IScreenAccessor accessor)) return;
 
         List<Renderable> renderables = accessor.uilib$getRenderables();
         List<GuiEventListener> children = accessor.uilib$getChildren();
 
+        // Fast path: if all sunk wrappers are already at the front, still in children, and no new RRV widgets appeared,
+        // skip mutating renderables and avoid reallocating SunkRrvRenderable wrappers every frame.
+        int sunkCount = sunkRrvWidgets.size();
+        if (renderables.size() >= sunkCount) {
+            boolean unchanged = true;
+            for (int i = 0; i < sunkCount; i++) {
+                SunkRrvRenderable w = sunkRrvWidgets.get(i);
+                if (renderables.get(i) != w
+                        || (w.delegate() instanceof GuiEventListener l && !children.contains(l))) {
+                    unchanged = false;
+                    break;
+                }
+            }
+            if (unchanged) {
+                for (int i = sunkCount; i < renderables.size(); i++) {
+                    if (isRrvWidget(renderables.get(i))) {
+                        unchanged = false;
+                        break;
+                    }
+                }
+                if (unchanged) return;
+            }
+        }
+
+        sunkRrvWidgets.clear();
         renderables.removeIf(r -> {
             if (!isRrvWidget(r)) return false;
 
-            Renderable original = (r instanceof SunkRrvRenderable sunk) ? sunk.delegate() : r;
-            if (!(original instanceof GuiEventListener l) || children.contains(l)) {
-                sunkRrvWidgets.add(new SunkRrvRenderable(this, original));
+            if (r instanceof SunkRrvRenderable sunk) {
+                if (!(sunk.delegate() instanceof GuiEventListener l) || children.contains(l)) {
+                    sunkRrvWidgets.add(sunk);
+                }
+            } else if (!(r instanceof GuiEventListener l) || children.contains(l)) {
+                sunkRrvWidgets.add(new SunkRrvRenderable(this, r));
             }
             return true;
         });
@@ -618,15 +640,22 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
 
         PageLayerCache cache = PageLayerCache.SLOTS;
         ItemStack carried = this.menu.getCarried();
-        LiveSlotLayer.Key key = new LiveSlotLayer.Key(cache.sync(graphics), area.x(), area.y(), area.right(),
-                area.bottom(), new Matrix3x2f(graphics.pose()), this.menu.getStateId(), slotPlacer.positionVersion(),
-                localSlotChanges, carried, carried.getCount(), state.isSearching(), state.getSearchQuery(),
-                CopyHighlight.target());
-        if (slotLayer.needsRedraw(key, graphics)) {
+        int generation = cache.sync(graphics);
+        Matrix3x2f pose = graphics.pose();
+        int stateId = this.menu.getStateId();
+        int positions = slotPlacer.positionVersion();
+        int carriedCount = carried.getCount();
+        boolean searching = state.isSearching();
+        String query = state.getSearchQuery();
+        Object copyTargetId = CopyHighlight.targetIdentity();
+        if (slotLayer.needsRedraw(generation, area.x(), area.y(), area.right(), area.bottom(), pose,
+                stateId, positions, localSlotChanges, carried, carriedCount, searching, query, copyTargetId, graphics)) {
             GuiGraphicsExtractor layer = cache.beginLayer(graphics, area.x(), area.y(), area.width(), area.height());
             int noMouse = PageLayerCache.OFFSCREEN_MOUSE;
             extractSlotsDirect(layer, noMouse, noMouse);
-            slotLayer.drawn(key, cache.endLayer(layer));
+            slotLayer.drawn(generation, area.x(), area.y(), area.right(), area.bottom(), pose,
+                    stateId, positions, localSlotChanges, carried, carriedCount, searching, query, copyTargetId,
+                    cache.endLayer(layer));
         }
 
         graphics.nextStratum();

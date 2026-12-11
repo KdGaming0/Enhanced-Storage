@@ -8,6 +8,9 @@ import net.minecraft.client.gui.layouts.LayoutElement;
 import net.minecraft.client.gui.screens.Screen;
 import org.jspecify.annotations.Nullable;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -60,13 +63,13 @@ public final class SkyOceanCompat {
     private static boolean resolved;
     private static boolean failed;
     private static Object config;
-    private static Method getEnabled;
-    private static Method getPosition;
-    private static Method getMargin;
+    private static MethodHandle getEnabled;
+    private static MethodHandle getPosition;
+    private static MethodHandle getMargin;
     private static Object storage;
-    private static Method getData;
+    private static MethodHandle getData;
     private static @Nullable Object catharsis;
-    private static @Nullable Method isModElementHidden;
+    private static @Nullable MethodHandle isModElementHidden;
     private static Object display;
     private static Method onScreenInit;
     private static Field craftHelperLayout;
@@ -89,13 +92,13 @@ public final class SkyOceanCompat {
     public static Side panelSide() {
         if (!resolve()) return Side.NONE;
         try {
-            if (!(boolean) getEnabled.invoke(config)) return Side.NONE;
-            if (isModElementHidden != null && (boolean) isModElementHidden.invoke(catharsis, CATHARSIS_ELEMENT)) {
+            if (!(boolean) getEnabled.invokeExact(config)) return Side.NONE;
+            if (isModElementHidden != null && (boolean) isModElementHidden.invokeExact(catharsis, CATHARSIS_ELEMENT)) {
                 return Side.NONE;
             }
-            String position = ((Enum<?>) getPosition.invoke(config)).name();
+            String position = ((Enum<?>) getPosition.invokeExact(config)).name();
             return position.contains("LEFT") ? Side.LEFT : Side.RIGHT;
-        } catch (ReflectiveOperationException | RuntimeException e) {
+        } catch (Throwable e) {
             fail("reading the craft helper settings failed", e);
             return Side.NONE;
         }
@@ -108,8 +111,8 @@ public final class SkyOceanCompat {
     public static @Nullable Object recipe() {
         if (!resolve()) return null;
         try {
-            return getData.invoke(storage);
-        } catch (ReflectiveOperationException | RuntimeException e) {
+            return getData.invokeExact(storage);
+        } catch (Throwable e) {
             fail("reading the craft helper recipe failed", e);
             return null;
         }
@@ -133,7 +136,7 @@ public final class SkyOceanCompat {
         if (current != null && resolve()) {
             try {
                 extent = margin() + current.getWidth();
-            } catch (ReflectiveOperationException | RuntimeException e) {
+            } catch (Throwable e) {
                 fail("measuring the craft helper panel failed", e);
             }
         }
@@ -196,7 +199,7 @@ public final class SkyOceanCompat {
             int margin = margin();
             int content = Math.max(MIN_CONTENT_WIDTH, maxExtent(screen.width) - margin - BACKGROUND_PADDING);
             return content + 2 * margin + BACKGROUND_PADDING;
-        } catch (ReflectiveOperationException | RuntimeException e) {
+        } catch (Throwable e) {
             fail("sizing the craft helper panel failed", e);
             return original;
         }
@@ -206,24 +209,29 @@ public final class SkyOceanCompat {
         return (int) (screenWidth * MAX_SCREEN_SHARE);
     }
 
-    private static int margin() throws ReflectiveOperationException {
-        return (int) getMargin.invoke(config);
+    private static int margin() throws Throwable {
+        return (int) getMargin.invokeExact(config);
     }
 
     private static boolean resolve() {
         if (!LOADED || failed) return false;
         if (resolved) return true;
         resolved = true;
+        MethodHandles.Lookup lookup = MethodHandles.lookup();
         try {
             Class<?> configClass = Class.forName(CONFIG);
             config = configClass.getField("INSTANCE").get(null);
-            getEnabled = configClass.getMethod("getEnabled");
-            getPosition = configClass.getMethod("getPosition");
-            getMargin = configClass.getMethod("getMargin");
+            getEnabled = lookup.unreflect(configClass.getMethod("getEnabled"))
+                    .asType(MethodType.methodType(boolean.class, Object.class));
+            getPosition = lookup.unreflect(configClass.getMethod("getPosition"))
+                    .asType(MethodType.methodType(Enum.class, Object.class));
+            getMargin = lookup.unreflect(configClass.getMethod("getMargin"))
+                    .asType(MethodType.methodType(int.class, Object.class));
 
             Class<?> storageClass = Class.forName(STORAGE);
             storage = storageClass.getField("INSTANCE").get(null);
-            getData = storageClass.getMethod("getData");
+            getData = lookup.unreflect(storageClass.getMethod("getData"))
+                    .asType(MethodType.methodType(Object.class, Object.class));
 
             Class<?> displayClass = Class.forName(DISPLAY);
             display = displayClass.getField("INSTANCE").get(null);
@@ -241,7 +249,8 @@ public final class SkyOceanCompat {
             // Optional: older or newer versions may not support hiding the panel from a pack.
             Class<?> catharsisClass = Class.forName(CATHARSIS);
             catharsis = catharsisClass.getField("INSTANCE").get(null);
-            isModElementHidden = catharsisClass.getMethod("isModElementHidden", String.class);
+            isModElementHidden = lookup.unreflect(catharsisClass.getMethod("isModElementHidden", String.class))
+                    .asType(MethodType.methodType(boolean.class, Object.class, String.class));
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             catharsis = null;
             isModElementHidden = null;

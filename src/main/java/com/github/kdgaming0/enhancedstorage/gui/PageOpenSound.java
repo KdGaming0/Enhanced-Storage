@@ -90,6 +90,7 @@ public final class PageOpenSound {
     }
 
     public static boolean shouldSuppress(ClientboundSoundPacket packet) {
+        if (awaiting.isEmpty()) return false;
         expire(Util.getMillis());
         if (awaiting.isEmpty()) return false;
         if (!SERVER_SOUNDS.contains(packet.getSound().value().location())) return false;

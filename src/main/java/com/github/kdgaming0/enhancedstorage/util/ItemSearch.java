@@ -23,6 +23,10 @@ public class ItemSearch {
     private ItemSearch() {
     }
 
+    public static void clearCache() {
+        SEARCH_TEXT_CACHE.clear();
+    }
+
     public static boolean matches(ItemStack stack, String query) {
         if (query.isBlank()) return false;
         return matchesNormalized(stack, normalizeQuery(query));

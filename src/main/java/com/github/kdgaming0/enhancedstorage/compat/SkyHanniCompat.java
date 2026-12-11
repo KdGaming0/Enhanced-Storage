@@ -9,9 +9,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.util.Util;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import org.jspecify.annotations.Nullable;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -70,23 +74,29 @@ public final class SkyHanniCompat {
     private static long chestValueDrawnAt;
     private static int chestValueWidth;
     private static int chestValueHeight;
+    private static int cachedEmptyTextWidth = -1;
+    private static @Nullable List<?> lastMeasuredDisplay;
+    private static int lastMeasuredSize = -1;
+    private static long lastMeasuredAt;
+    private static @Nullable AbstractContainerMenu cachedSlotsMenu;
+    private static @Nullable List<Slot> cachedContainerSlots;
     private static boolean chestValueResolved;
     private static boolean chestValueFailed;
-    private static @Nullable Field chestValueDisplay;
+    private static @Nullable MethodHandle chestValueDisplay;
     private static @Nullable Object chestValueInstance;
-    private static @Nullable Method chestValueConfig;
-    private static @Nullable Method renderableWidth;
-    private static @Nullable Method renderableHeight;
-    private static @Nullable Method chestValueIsEnabled;
-    private static @Nullable Method configPosition;
-    private static @Nullable Method positionScale;
+    private static @Nullable MethodHandle chestValueConfig;
+    private static @Nullable MethodHandle renderableWidth;
+    private static @Nullable MethodHandle renderableHeight;
+    private static @Nullable MethodHandle chestValueIsEnabled;
+    private static @Nullable MethodHandle configPosition;
+    private static @Nullable MethodHandle positionScale;
     // SkyHanni's other reasons to hide the list. Optional: when one can't be found, that check is skipped.
-    private static @Nullable Method configEnableInDungeons;
+    private static @Nullable MethodHandle configEnableInDungeons;
     private static @Nullable Object dungeonApi;
-    private static @Nullable Method inDungeon;
-    private static @Nullable Method configShowDuringEiv;
+    private static @Nullable MethodHandle inDungeon;
+    private static @Nullable MethodHandle configShowDuringEiv;
     private static @Nullable Object estimatedItemValue;
-    private static @Nullable Method eivShowing;
+    private static @Nullable MethodHandle eivShowing;
 
     private SkyHanniCompat() {
     }
@@ -116,12 +126,20 @@ public final class SkyHanniCompat {
             if (!(screen instanceof StorageContainerScreen storageScreen)) {
                 return null;
             }
-            List<Slot> slots = new ArrayList<>();
-            for (Slot slot : storageScreen.getMenu().slots) {
+            AbstractContainerMenu menu = storageScreen.getMenu();
+            if (menu == cachedSlotsMenu && cachedContainerSlots != null) {
+                return cachedContainerSlots;
+            }
+            List<Slot> all = menu.slots;
+            List<Slot> slots = new ArrayList<>(Math.max(16, all.size() - 36));
+            for (int i = 0; i < all.size(); i++) {
+                Slot slot = all.get(i);
                 if (!(slot.container instanceof Inventory)) {
                     slots.add(slot);
                 }
             }
+            cachedSlotsMenu = menu;
+            cachedContainerSlots = slots;
             return slots;
         } catch (Throwable t) {
             reportFailure("containerSlotsOfOpenStorageScreen", t);
@@ -151,9 +169,9 @@ public final class SkyHanniCompat {
     private static boolean chestValuePanelEnabled() {
         if (!SKYHANNI_LOADED || chestValueFailed || !chestValueBesidePages() || !resolveChestValue()) return false;
         try {
-            if (!(boolean) chestValueIsEnabled.invoke(chestValueInstance)) return false;
+            if (!(boolean) chestValueIsEnabled.invokeExact(chestValueInstance)) return false;
             return !hiddenInDungeon();
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+        } catch (Throwable e) {
             chestValueFailed = true;
             reportFailure("readChestValueEnabled", e);
             return false;
@@ -163,9 +181,9 @@ public final class SkyHanniCompat {
     private static boolean hiddenInDungeon() {
         if (inDungeon == null || configEnableInDungeons == null) return false;
         try {
-            if (!(boolean) inDungeon.invoke(dungeonApi)) return false;
-            return !(boolean) configEnableInDungeons.invoke(chestValueConfig.invoke(null, chestValueInstance));
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            if (!(boolean) inDungeon.invokeExact(dungeonApi)) return false;
+            return !(boolean) configEnableInDungeons.invokeExact(chestValueConfig.invokeExact(chestValueInstance));
+        } catch (Throwable e) {
             inDungeon = null;
             reportFailure("readChestValueDungeon", e);
             return false;
@@ -176,9 +194,9 @@ public final class SkyHanniCompat {
     private static boolean hiddenByEstimatedItemValue() {
         if (eivShowing == null || configShowDuringEiv == null) return false;
         try {
-            if (!(boolean) eivShowing.invoke(estimatedItemValue)) return false;
-            return !(boolean) configShowDuringEiv.invoke(chestValueConfig.invoke(null, chestValueInstance));
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            if (!(boolean) eivShowing.invokeExact(estimatedItemValue)) return false;
+            return !(boolean) configShowDuringEiv.invokeExact(chestValueConfig.invokeExact(chestValueInstance));
+        } catch (Throwable e) {
             eivShowing = null;
             reportFailure("readChestValueEstimatedItemValue", e);
             return false;
@@ -195,6 +213,7 @@ public final class SkyHanniCompat {
         chestValueRight = right;
         chestValueY = top;
         chestValueScreenHeight = screenHeight;
+        cachedEmptyTextWidth = Minecraft.getInstance().font.width(CHEST_VALUE_EMPTY_TEXT);
     }
 
     /**
@@ -203,15 +222,25 @@ public final class SkyHanniCompat {
      */
     public static void onStorageScreenClosed() {
         chestValueWidth = 0;
+        lastMeasuredDisplay = null;
+        lastMeasuredSize = -1;
+        cachedSlotsMenu = null;
+        cachedContainerSlots = null;
     }
 
     private static int chestValuePanelWidth() {
-        int message = Minecraft.getInstance().font.width(CHEST_VALUE_EMPTY_TEXT);
+        int message = cachedEmptyTextWidth >= 0
+                ? cachedEmptyTextWidth
+                : (cachedEmptyTextWidth = Minecraft.getInstance().font.width(CHEST_VALUE_EMPTY_TEXT));
         return Math.max(chestValueWidth, message) + 2 * CHEST_VALUE_PADDING;
     }
 
+    private static int chestValuePanelX(int panelWidth) {
+        return Math.max(chestValueMinX, chestValueRight - panelWidth);
+    }
+
     private static int chestValuePanelX() {
-        return Math.max(chestValueMinX, chestValueRight - chestValuePanelWidth());
+        return chestValuePanelX(chestValuePanelWidth());
     }
 
     private static int chestValuePanelHeight() {
@@ -219,9 +248,13 @@ public final class SkyHanniCompat {
         return content + 2 * CHEST_VALUE_PADDING;
     }
 
-    private static int chestValuePanelY() {
-        int lowest = chestValueScreenHeight - CHEST_VALUE_MARGIN - chestValuePanelHeight();
+    private static int chestValuePanelY(int panelHeight) {
+        int lowest = chestValueScreenHeight - CHEST_VALUE_MARGIN - panelHeight;
         return Math.max(CHEST_VALUE_MARGIN, Math.min(chestValueY, lowest));
+    }
+
+    private static int chestValuePanelY() {
+        return chestValuePanelY(chestValuePanelHeight());
     }
 
     // Whether SkyHanni drew its list recently. It skips frames now and then (an Estimated Item Value tooltip hides it),
@@ -247,7 +280,9 @@ public final class SkyHanniCompat {
         if (!isStorageScreenOpen() || !chestValuePanelEnabled()) return null;
         // Keep the list's space while an item tooltip hides it, rather than flashing the empty note.
         if (chestValueListShowing() && hiddenByEstimatedItemValue()) chestValueDrawnAt = Util.getMillis();
-        return new Rect(chestValuePanelX(), chestValuePanelY(), chestValuePanelWidth(), chestValuePanelHeight());
+        int width = chestValuePanelWidth();
+        int height = chestValuePanelHeight();
+        return new Rect(chestValuePanelX(width), chestValuePanelY(height), width, height);
     }
 
     /**
@@ -266,8 +301,10 @@ public final class SkyHanniCompat {
      * to draw.
      */
     public static void beginChestValueDraw() {
-        drawingChestValue = true;
-        chestValueMeasured = false;
+        if (chestValueBesidePages() && isStorageScreenOpen()) {
+            drawingChestValue = true;
+            chestValueMeasured = false;
+        }
     }
 
     public static void endChestValueDraw() {
@@ -279,12 +316,12 @@ public final class SkyHanniCompat {
      * its own. SkyHanni reads it for both where it draws and where the mouse is, so hovering and clicking follow.
      */
     public static @Nullable Integer chestValueAbsX() {
-        if (!overridingChestValue() || !measureChestValueOnce()) return null;
+        if (!drawingChestValue || !measureChestValueOnce()) return null;
         return chestValuePanelX() + CHEST_VALUE_PADDING;
     }
 
     public static @Nullable Integer chestValueAbsY() {
-        if (!overridingChestValue() || !measureChestValueOnce()) return null;
+        if (!drawingChestValue || !measureChestValueOnce()) return null;
         return chestValuePanelY() + CHEST_VALUE_PADDING;
     }
 
@@ -296,10 +333,6 @@ public final class SkyHanniCompat {
         return chestValueMeasuredOk;
     }
 
-    private static boolean overridingChestValue() {
-        return drawingChestValue && chestValueBesidePages() && isStorageScreenOpen();
-    }
-
     // Records that the list is showing and how big it is, scaled like SkyHanni draws it. False when it can't be
     // measured: then there is no panel, so the list stays at SkyHanni's own position rather than over the pages.
     private static boolean noteChestValueDrawn() {
@@ -309,21 +342,30 @@ public final class SkyHanniCompat {
                 chestValueFailed = true;
                 return false;
             }
-            List<?> display = (List<?>) chestValueDisplay.get(null);
+            List<?> display = (List<?>) chestValueDisplay.invokeExact();
+            long now = Util.getMillis();
+            if (display == lastMeasuredDisplay && display.size() == lastMeasuredSize && now - lastMeasuredAt < 250) {
+                chestValueDrawnAt = now;
+                return true;
+            }
             int width = 0;
             int height = 0;
-            for (Object renderable : display) {
-                width = Math.max(width, (int) renderableWidth.invoke(renderable));
+            for (int i = 0; i < display.size(); i++) {
+                Object renderable = display.get(i);
+                width = Math.max(width, (int) renderableWidth.invokeExact(renderable));
                 // RenderUtils.renderRenderables steps each line down by its height + 1 for Chest Value.
-                height += (int) renderableHeight.invoke(renderable) + 1;
+                height += (int) renderableHeight.invokeExact(renderable) + 1;
             }
-            Object position = configPosition.invoke(chestValueConfig.invoke(null, chestValueInstance));
-            float scale = (float) positionScale.invoke(position);
+            Object position = configPosition.invokeExact(chestValueConfig.invokeExact(chestValueInstance));
+            float scale = (float) positionScale.invokeExact(position);
             chestValueWidth = Math.max(chestValueWidth, (int) Math.ceil(width * scale));
             chestValueHeight = (int) Math.ceil(Math.max(0, height - 1) * scale);
-            chestValueDrawnAt = Util.getMillis();
+            chestValueDrawnAt = now;
+            lastMeasuredDisplay = display;
+            lastMeasuredSize = display.size();
+            lastMeasuredAt = now;
             return true;
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+        } catch (Throwable e) {
             chestValueFailed = true;
             reportFailure("measureChestValue", e);
             return false;
@@ -333,36 +375,46 @@ public final class SkyHanniCompat {
     private static boolean resolveChestValue() {
         if (chestValueResolved) return chestValueDisplay != null;
         chestValueResolved = true;
+        Class<?> configClass;
         try {
+            MethodHandles.Lookup lookup = MethodHandles.lookup();
             Class<?> chestValue = Class.forName(CHEST_VALUE);
             Field display = chestValue.getDeclaredField("display");
             display.setAccessible(true);
             chestValueInstance = chestValue.getField("INSTANCE").get(null);
-            chestValueConfig = chestValue.getMethod("access$getConfig", chestValue);
+            Method configMethod = chestValue.getMethod("access$getConfig", chestValue);
+            configClass = configMethod.getReturnType();
+            chestValueConfig = lookup.unreflect(configMethod).asType(MethodType.methodType(Object.class, Object.class));
             Method isEnabled = chestValue.getDeclaredMethod("isEnabled");
             isEnabled.setAccessible(true);
-            chestValueIsEnabled = isEnabled;
-            Class<?> config = chestValueConfig.getReturnType();
-            configPosition = config.getMethod("getPosition");
-            positionScale = configPosition.getReturnType().getMethod("getEffectiveScale");
+            chestValueIsEnabled = lookup.unreflect(isEnabled).asType(MethodType.methodType(boolean.class, Object.class));
+            Method posMethod = configClass.getMethod("getPosition");
+            configPosition = lookup.unreflect(posMethod).asType(MethodType.methodType(Object.class, Object.class));
+            positionScale = lookup.unreflect(posMethod.getReturnType().getMethod("getEffectiveScale"))
+                    .asType(MethodType.methodType(float.class, Object.class));
             Class<?> renderable = Class.forName(RENDERABLE);
-            renderableWidth = renderable.getMethod("getWidth");
-            renderableHeight = renderable.getMethod("getHeight");
-            chestValueDisplay = display;
+            renderableWidth = lookup.unreflect(renderable.getMethod("getWidth"))
+                    .asType(MethodType.methodType(int.class, Object.class));
+            renderableHeight = lookup.unreflect(renderable.getMethod("getHeight"))
+                    .asType(MethodType.methodType(int.class, Object.class));
+            chestValueDisplay = lookup.unreflectGetter(display).asType(MethodType.methodType(List.class));
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             reportFailure("resolveChestValue", e);
             return false;
         }
-        resolveChestValueGates(chestValueConfig.getReturnType());
+        resolveChestValueGates(configClass);
         return true;
     }
 
     private static void resolveChestValueGates(Class<?> config) {
+        MethodHandles.Lookup lookup = MethodHandles.lookup();
         try {
             Class<?> dungeon = Class.forName(DUNGEON_API);
             dungeonApi = dungeon.getField("INSTANCE").get(null);
-            configEnableInDungeons = config.getMethod("getEnableInDungeons");
-            inDungeon = dungeon.getMethod("inDungeon");
+            configEnableInDungeons = lookup.unreflect(config.getMethod("getEnableInDungeons"))
+                    .asType(MethodType.methodType(boolean.class, Object.class));
+            inDungeon = lookup.unreflect(dungeon.getMethod("inDungeon"))
+                    .asType(MethodType.methodType(boolean.class, Object.class));
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             inDungeon = null;
             reportFailure("resolveChestValueDungeon", e);
@@ -370,8 +422,10 @@ public final class SkyHanniCompat {
         try {
             Class<?> eiv = Class.forName(ESTIMATED_ITEM_VALUE);
             estimatedItemValue = eiv.getField("INSTANCE").get(null);
-            configShowDuringEiv = config.getMethod("getShowDuringEstimatedItemValue");
-            eivShowing = eiv.getMethod("isCurrentlyShowing");
+            configShowDuringEiv = lookup.unreflect(config.getMethod("getShowDuringEstimatedItemValue"))
+                    .asType(MethodType.methodType(boolean.class, Object.class));
+            eivShowing = lookup.unreflect(eiv.getMethod("isCurrentlyShowing"))
+                    .asType(MethodType.methodType(boolean.class, Object.class));
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             eivShowing = null;
             reportFailure("resolveChestValueEstimatedItemValue", e);

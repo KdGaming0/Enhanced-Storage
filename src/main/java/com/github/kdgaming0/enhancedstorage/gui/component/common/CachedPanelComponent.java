@@ -11,6 +11,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2f;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
@@ -29,6 +30,16 @@ public class CachedPanelComponent extends SpriteComponent {
     private LayerItems layerItems = LayerItems.NONE;
     private HoverBlock hoverBlock = HoverBlock.NONE;
 
+    // Last-drawn key fields (compared in place to avoid per-frame List.copyOf / Matrix3x2f / record allocations).
+    private boolean hasDrawn;
+    private int lastGeneration;
+    private int lastX;
+    private int lastY;
+    private int lastWidth;
+    private int lastHeight;
+    private final Matrix3x2f lastPose = new Matrix3x2f();
+    private final List<IComponent> lastChildren = new ArrayList<>();
+
     public CachedPanelComponent(int x, int y, int width, int height, Identifier spriteLocation, BooleanSupplier enabled) {
         super(x, y, width, height, spriteLocation);
         this.enabled = enabled;
@@ -36,6 +47,30 @@ public class CachedPanelComponent extends SpriteComponent {
 
     public void setHoverBlock(HoverBlock hoverBlock) {
         this.hoverBlock = hoverBlock;
+    }
+
+    private boolean matchesLastKey(int generation, List<IComponent> children, int x, int y, int w, int h, Matrix3x2f pose) {
+        if (!hasDrawn || generation != lastGeneration || x != lastX || y != lastY
+                || w != lastWidth || h != lastHeight || !lastPose.equals(pose)
+                || children.size() != lastChildren.size()) {
+            return false;
+        }
+        for (int i = 0; i < children.size(); i++) {
+            if (children.get(i) != lastChildren.get(i)) return false;
+        }
+        return true;
+    }
+
+    private void recordKey(int generation, List<IComponent> children, int x, int y, int w, int h, Matrix3x2f pose) {
+        hasDrawn = true;
+        lastGeneration = generation;
+        lastX = x;
+        lastY = y;
+        lastWidth = w;
+        lastHeight = h;
+        lastPose.set(pose);
+        lastChildren.clear();
+        lastChildren.addAll(children);
     }
 
     @Override
@@ -48,28 +83,28 @@ public class CachedPanelComponent extends SpriteComponent {
 
         int x = getTotalX();
         int y = getTotalY();
+        int w = getWidth();
+        int h = getHeight();
         PageLayerCache pages = PageLayerCache.PAGES;
-        LayerKey key = new LayerKey(pages.sync(graphics), List.copyOf(getComponents()), x, y, getWidth(), getHeight(),
-                new Matrix3x2f(graphics.pose()));
-        if (layerRefresh.needsRedraw(key)) {
-            GuiGraphicsExtractor layer = pages.beginLayer(graphics, x, y, getWidth(), getHeight());
+        int generation = pages.sync(graphics);
+        List<IComponent> children = getComponents();
+        Matrix3x2f pose = graphics.pose();
+        if (!matchesLastKey(generation, children, x, y, w, h, pose) || layerRefresh.isDue()) {
+            GuiGraphicsExtractor layer = pages.beginLayer(graphics, x, y, w, h);
             layer.nextStratum();
             int noMouse = PageLayerCache.OFFSCREEN_MOUSE;
             layerItems = LayerItems.collect(null,
                     () -> super.extractRenderStateBase(layer, noMouse, noMouse, partialTick, parentWidth, parentHeight));
-            layerRefresh.drawn(key, pages.endLayer(layer));
+            recordKey(generation, children, x, y, w, h, pose);
+            layerRefresh.markDrawn(pages.endLayer(layer));
         }
 
-        pages.blit(graphics, x, y, x + getWidth(), y + getHeight());
-        layerItems.extract(graphics, x, y, x + getWidth(), y + getHeight(), null);
-        if (!hoverBlock.blocks(mouseX, mouseY) && mouseX >= x && mouseX < x + getWidth() && mouseY >= y && mouseY < y + getHeight()) {
-            for (IComponent component : getComponents()) {
+        pages.blit(graphics, x, y, x + w, y + h);
+        layerItems.extract(graphics, x, y, x + w, y + h, null);
+        if (!hoverBlock.blocks(mouseX, mouseY) && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h) {
+            for (IComponent component : children) {
                 if (component instanceof TooltipItemComponent item) item.extractTooltip(graphics, mouseX, mouseY);
             }
         }
-    }
-
-    private record LayerKey(int generation, List<IComponent> children, int x, int y, int width, int height,
-                            Matrix3x2f pose) {
     }
 }

@@ -23,20 +23,33 @@ public final class CustomSoundField {
     public static void register() {
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (!(screen instanceof MidnightConfigScreen configScreen) || !EnhancedStorage.MOD_ID.equals(configScreen.modid)) return;
-            ScreenEvents.beforeExtract(screen).register((s, graphics, mouseX, mouseY, delta) -> recolor(configScreen));
+            EditBox[] cachedBox = new EditBox[1];
+            String[] lastValue = new String[1];
+            ScreenEvents.beforeExtract(screen).register((s, graphics, mouseX, mouseY, delta) ->
+                    recolor(configScreen, cachedBox, lastValue));
         });
     }
 
-    private static void recolor(MidnightConfigScreen screen) {
-        if (screen.list == null) return;
-        for (ButtonEntry entry : screen.list.children()) {
-            if (entry.info == null || !FIELD.equals(entry.info.fieldName)) continue;
-            for (var widget : entry.buttons) {
-                if (widget instanceof EditBox box) {
-                    box.setTextColor(PageOpenSound.isSoundName(box.getValue()) ? TEXT_COLOR : ERROR_COLOR);
+    private static void recolor(MidnightConfigScreen screen, EditBox[] cachedBox, String[] lastValue) {
+        EditBox box = cachedBox[0];
+        if (box == null) {
+            if (screen.list == null) return;
+            for (ButtonEntry entry : screen.list.children()) {
+                if (entry.info == null || !FIELD.equals(entry.info.fieldName)) continue;
+                for (var widget : entry.buttons) {
+                    if (widget instanceof EditBox found) {
+                        box = found;
+                        cachedBox[0] = found;
+                        break;
+                    }
                 }
+                break;
             }
-            return;
+            if (box == null) return;
         }
+        String value = box.getValue();
+        if (value.equals(lastValue[0])) return;
+        lastValue[0] = value;
+        box.setTextColor(PageOpenSound.isSoundName(value) ? TEXT_COLOR : ERROR_COLOR);
     }
 }

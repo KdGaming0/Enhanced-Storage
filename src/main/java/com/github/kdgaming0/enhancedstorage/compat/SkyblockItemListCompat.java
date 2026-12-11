@@ -79,16 +79,18 @@ public final class SkyblockItemListCompat {
         return showsFavorites() ? Math.min(original, MIN_PANEL_WIDTH) : Integer.MAX_VALUE;
     }
 
+    private static final int[] NO_RESERVE = {0, 0};
+
     /**
      * Screen width to keep free at the left and right edge for the list and its favorites: {@code [left, right]}.
      */
     public static int[] reservedSides() {
-        if (!isLoaded() || !EnhancedStorageConfig.roomForItemList) return new int[]{0, 0};
+        if (!isLoaded() || !EnhancedStorageConfig.roomForItemList) return NO_RESERVE;
         try {
             return Sbil.reservedSides();
         } catch (LinkageError e) {
             fail(e);
-            return new int[]{0, 0};
+            return NO_RESERVE;
         }
     }
 
@@ -147,7 +149,7 @@ public final class SkyblockItemListCompat {
 
         static int[] reservedSides() {
             Settings.GeneralSettings general = ConfigManager.INSTANCE.get().getGeneral();
-            if (!general.getEnabled()) return new int[]{0, 0};
+            if (!general.getEnabled()) return NO_RESERVE;
             int list = EnhancedStorageConfig.itemListWidth;
             int favorites = showsFavorites() ? EnhancedStorageConfig.itemListFavoritesWidth : 0;
             return general.getListSide() == ItemListSide.RIGHT ? new int[]{favorites, list} : new int[]{list, favorites};

@@ -20,6 +20,7 @@ import com.github.kdgaming0.enhancedstorage.gui.highlight.CopyHighlight;
 import com.github.kdgaming0.enhancedstorage.gui.highlight.ItemTotals;
 import com.github.kdgaming0.enhancedstorage.gui.layout.Rect;
 import com.github.kdgaming0.enhancedstorage.storage.data.*;
+import com.github.kdgaming0.enhancedstorage.storage.io.ProfileScopedStore;
 import com.github.kdgaming0.enhancedstorage.storage.profile.ProfileSession;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
@@ -185,6 +186,8 @@ public class StorageOverlay extends AbstractScreen {
         if (editMode) observeHistory();
     }
 
+    private int lastObservedMutation = -1;
+
     /**
      * Turns whatever changed since the last tick into one undo step, once nothing is mid-change. A slider drag or a
      * rename therefore becomes a single step.
@@ -196,9 +199,13 @@ public class StorageOverlay extends AbstractScreen {
             // Never restore one profile's layout into another.
             history = new EditHistory(layout.snapshot());
             historyProfile = profile;
+            lastObservedMutation = ProfileScopedStore.globalMutationVersion();
             return;
         }
         if (drag.isActive() || popupPressed != null || renameBox != null || pressedCard != null) return;
+        int version = ProfileScopedStore.globalMutationVersion();
+        if (version == lastObservedMutation) return;
+        lastObservedMutation = version;
         String notice = history.notice();
         history.observe(layout.snapshot());
         // The next edit replaces the notice in the Edit Mode panel with the hints again.

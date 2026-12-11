@@ -229,29 +229,39 @@ public class PageViewport extends ScrollContainerWidget {
     }
 
     private void extractLayered(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
-        List<IComponent> live = collectLiveCells();
+        collectLiveCells(liveBuf);
         PageLayerCache pages = PageLayerCache.PAGES;
-        LayerKey key = new LayerKey(pages.sync(guiGraphics), List.copyOf(getComponents()), (int) scrollAmount(),
-                getX(), getY(), getWidth(), getHeight(), new Matrix3x2f(guiGraphics.pose()), live, layerInputs.get());
-        if (layerRefresh.needsRedraw(key)) {
-            GuiGraphicsExtractor layer = pages.beginLayer(guiGraphics, getX(), getY(), getWidth(), getHeight());
+        int generation = pages.sync(guiGraphics);
+        int scrollInt = (int) scrollAmount();
+        int x = getX();
+        int y = getY();
+        int w = getWidth();
+        int h = getHeight();
+        List<IComponent> rows = getComponents();
+        Matrix3x2f pose = guiGraphics.pose();
+        Object inputs = layerInputs.get();
+        if (!matchesLastKey(generation, rows, scrollInt, x, y, w, h, pose, liveBuf, inputs) || layerRefresh.isDue()) {
+            GuiGraphicsExtractor layer = pages.beginLayer(guiGraphics, x, y, w, h);
             if (backgroundPainter != null) backgroundPainter.accept(layer);
             layer.nextStratum();
             int noMouse = PageLayerCache.OFFSCREEN_MOUSE;
             layerItems = LayerItems.collect(null,
-                    () -> extractCells(layer, noMouse, noMouse, partialTick, cell -> !live.contains(cell), true));
-            layerRefresh.drawn(key, pages.endLayer(layer));
+                    () -> extractCells(layer, noMouse, noMouse, partialTick, cell -> !liveBuf.contains(cell), true));
+            recordKey(generation, rows, scrollInt, x, y, w, h, pose, liveBuf, inputs);
+            layerRefresh.markDrawn(pages.endLayer(layer));
         }
 
         guiGraphics.nextStratum();
-        IComponent hovered = hoveredCell(mouseX, mouseY, live);
+        IComponent hovered = hoveredCell(mouseX, mouseY, liveBuf);
         Rect gap = hovered == null ? null : hoverGap(guiGraphics, hovered, mouseX, mouseY);
-        int right = getX() + getWidth();
-        int bottom = getY() + getHeight();
-        pages.blitAround(guiGraphics, getX(), getY(), right, bottom, gap);
+        int right = x + w;
+        int bottom = y + h;
+        pages.blitAround(guiGraphics, x, y, right, bottom, gap);
         if (gap != null) extractHovered(guiGraphics, hovered, gap, mouseX, mouseY, partialTick);
-        layerItems.extract(guiGraphics, getX(), getY(), right, bottom, gap);
-        extractCells(guiGraphics, mouseX, mouseY, partialTick, live::contains, false);
+        layerItems.extract(guiGraphics, x, y, right, bottom, gap);
+        if (!liveBuf.isEmpty()) {
+            extractCells(guiGraphics, mouseX, mouseY, partialTick, liveBuf::contains, false);
+        }
         guiGraphics.nextStratum();
     }
 
@@ -270,12 +280,11 @@ public class PageViewport extends ScrollContainerWidget {
                 Math.clamp(area.right(), left, right), Math.clamp(area.bottom(), top, bottom));
         if (backgroundPainter != null) backgroundPainter.accept(guiGraphics);
         guiGraphics.nextStratum();
-        Runnable cell = () -> extractCells(guiGraphics, mouseX, mouseY, partialTick, c -> c == hovered, false);
         if (LayerItems.drawnLive()) {
             // Result unused: items only partly in the gap are drawn by layerItems.extract, which skips the rest.
-            LayerItems.collect(area, cell);
+            LayerItems.collect(area, () -> hovered.extractRenderStateBase(guiGraphics, mouseX, mouseY, partialTick, getWidth(), getHeight()));
         } else {
-            cell.run();
+            hovered.extractRenderStateBase(guiGraphics, mouseX, mouseY, partialTick, getWidth(), getHeight());
         }
         guiGraphics.disableScissor();
     }
@@ -286,27 +295,20 @@ public class PageViewport extends ScrollContainerWidget {
     }
 
     /**
-     * The visible cells: the cells of grouping rows (plain {@link EmptyComponent}s), or the row itself otherwise.
-     */
-    private List<IComponent> visibleCells() {
-        List<IComponent> cells = new ArrayList<>();
-        for (IComponent row : getComponents()) {
-            if (!isRowVisible(row)) continue;
-            if (row instanceof EmptyComponent container) cells.addAll(container.getComponents());
-            else cells.add(row);
-        }
-        return cells;
-    }
-
-    /**
      * Cells drawn every frame instead of from the layer: {@link LiveCell}s that ask to be.
      */
-    private List<IComponent> collectLiveCells() {
-        List<IComponent> live = new ArrayList<>(2);
-        for (IComponent cell : visibleCells()) {
-            if (isLive(cell)) live.add(cell);
+    private void collectLiveCells(List<IComponent> out) {
+        out.clear();
+        for (IComponent row : getComponents()) {
+            if (!isRowVisible(row)) continue;
+            if (row instanceof EmptyComponent container) {
+                for (IComponent cell : container.getComponents()) {
+                    if (isLive(cell)) out.add(cell);
+                }
+            } else if (isLive(row)) {
+                out.add(row);
+            }
         }
-        return live;
     }
 
     /**
@@ -317,11 +319,68 @@ public class PageViewport extends ScrollContainerWidget {
         if (mouseX < getX() || mouseX >= getX() + getWidth() || mouseY < getY() || mouseY >= getY() + getHeight()) {
             return null;
         }
-        for (IComponent cell : visibleCells()) {
-            if (contains(cell, mouseX, mouseY)) return live.contains(cell) ? null : cell;
+        for (IComponent row : getComponents()) {
+            if (!isRowVisible(row)) continue;
+            if (row instanceof EmptyComponent container) {
+                for (IComponent cell : container.getComponents()) {
+                    if (contains(cell, mouseX, mouseY)) return live.contains(cell) ? null : cell;
+                }
+            } else if (contains(row, mouseX, mouseY)) {
+                return live.contains(row) ? null : row;
+            }
         }
         return null;
     }
+
+    private boolean matchesLastKey(int generation, List<IComponent> rows, int scrollInt, int x, int y, int w, int h,
+                                   Matrix3x2f pose, List<IComponent> live, @Nullable Object inputs) {
+        if (!hasDrawn || generation != lastGeneration || scrollInt != lastScroll
+                || x != lastX || y != lastY || w != lastWidth || h != lastHeight
+                || !java.util.Objects.equals(inputs, lastInputs)
+                || rows.size() != lastRows.size()
+                || live.size() != lastLive.size()
+                || !lastPose.equals(pose)) {
+            return false;
+        }
+        for (int i = 0; i < live.size(); i++) {
+            if (live.get(i) != lastLive.get(i)) return false;
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i) != lastRows.get(i)) return false;
+        }
+        return true;
+    }
+
+    private void recordKey(int generation, List<IComponent> rows, int scrollInt, int x, int y, int w, int h,
+                           Matrix3x2f pose, List<IComponent> live, @Nullable Object inputs) {
+        hasDrawn = true;
+        lastGeneration = generation;
+        lastScroll = scrollInt;
+        lastX = x;
+        lastY = y;
+        lastWidth = w;
+        lastHeight = h;
+        lastPose.set(pose);
+        lastInputs = inputs;
+        lastRows.clear();
+        lastRows.addAll(rows);
+        lastLive.clear();
+        lastLive.addAll(live);
+    }
+
+    // Last-drawn key fields (compared in place to avoid per-frame List.copyOf / Matrix3x2f / record allocations).
+    private boolean hasDrawn;
+    private int lastGeneration;
+    private int lastScroll;
+    private int lastX;
+    private int lastY;
+    private int lastWidth;
+    private int lastHeight;
+    private final Matrix3x2f lastPose = new Matrix3x2f();
+    private @Nullable Object lastInputs;
+    private final List<IComponent> lastRows = new ArrayList<>();
+    private final List<IComponent> liveBuf = new ArrayList<>(2);
+    private final List<IComponent> lastLive = new ArrayList<>(2);
 
     /**
      * Extracts the visible rows' cells accepted by {@code include}, in draw order. {@code withRows} also draws the

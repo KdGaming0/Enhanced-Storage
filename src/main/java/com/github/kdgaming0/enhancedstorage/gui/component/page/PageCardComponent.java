@@ -265,11 +265,9 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
 
     @Override
     public @Nullable Rect hoverArea(int mouseX, int mouseY) {
-        for (StorageSlotComponent slot : slots) {
-            if (slot.contains(mouseX, mouseY)) return slot.hoverBounds();
-        }
-        Rect value = valueButtonBounds();
-        if (value != null && value.contains(mouseX, mouseY)) return value;
+        int slotIdx = slotIndexAt(mouseX, mouseY);
+        if (slotIdx >= 0) return slots.get(slotIdx).hoverBounds();
+        if (isOverValueButton(mouseX, mouseY)) return valueButtonBounds();
         return null;
     }
 
@@ -283,8 +281,11 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
     }
 
     public boolean isOverValueButton(double screenX, double screenY) {
-        Rect bounds = valueButtonBounds();
-        return bounds != null && bounds.contains(screenX, screenY);
+        if (valueButton == null || !SkyblockerCompat.pageValueEnabled()) return false;
+        int bx = getTotalX() + valueButton.x();
+        int by = getTotalY() + valueButton.y();
+        return screenX >= bx && screenX < bx + valueButton.width()
+                && screenY >= by && screenY < by + valueButton.height();
     }
 
     @Override
@@ -302,31 +303,42 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
     }
 
     public int slotIndexAt(double x, double y) {
-        for (int i = 0; i < slots.size(); i++) {
-            if (slots.get(i).contains(x, y)) return i;
-        }
-        return -1;
+        if (slots.isEmpty()) return -1;
+        double dx = x - slotGridScreenX();
+        double dy = y - slotGridScreenY();
+        if (dx < 0 || dy < 0) return -1;
+        int col = (int) (dx / slotSize);
+        if (col >= slotsAcross) return -1;
+        int row = (int) (dy / slotSize);
+        int idx = row * slotsAcross + col;
+        return idx < slots.size() ? idx : -1;
     }
 
     public ItemStack stackAt(double x, double y) {
-        for (StorageSlotComponent slot : slots) {
-            if (slot.contains(x, y)) return slot.getStack();
-        }
-        return ItemStack.EMPTY;
+        int idx = slotIndexAt(x, y);
+        return idx >= 0 ? slots.get(idx).getStack() : ItemStack.EMPTY;
     }
 
     // Apply the slot tint when searching
     public void applySearch(String query) {
         if (live || slots.isEmpty()) return;
-
         if (query.isBlank()) {
+            applySearchNormalized("");
+            return;
+        }
+        applySearchNormalized(ItemSearch.normalizeQuery(query));
+    }
+
+    public void applySearchNormalized(String normalized) {
+        if (live || slots.isEmpty()) return;
+
+        if (normalized.isEmpty()) {
             for (StorageSlotComponent slot : slots) {
                 slot.setSearchState(StorageSlotComponent.SearchState.NONE);
             }
             return;
         }
 
-        String normalized = ItemSearch.normalizeQuery(query);
         for (int i = 0; i < slots.size(); i++) {
             ItemStack stack = (i < items.size()) ? items.get(i) : null;
             slots.get(i).setSearchState(ItemSearch.matchesNormalized(stack, normalized)
@@ -335,11 +347,32 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
         }
     }
 
+    private boolean labelInputsTracked;
+    private boolean lastEditing;
+    private boolean lastValueShown;
+    private boolean lastShowEmptyCount;
+    private PageCache.@Nullable CachedPage lastLabelPage;
+
     // Re-read every frame: the live page's cache follows the player's clicks, and renaming hides the label.
     // A shown page value takes the empty count's place.
     private void updateEmptyLabel() {
         if (emptyLabel == null) return;
-        Component label = titleEditor != null ? Component.empty() : titleLabel();
+        boolean editing = titleEditor != null;
+        boolean valueShown = !editing && valueButton != null && SkyblockerCompat.pageValueEnabled() && state.isValueShown(key);
+        boolean showEmpty = EnhancedStorageConfig.showEmptySlotCount;
+        PageCache.CachedPage page = PageCache.getInstance().get(key).orElse(null);
+
+        if (!valueShown && labelInputsTracked && editing == lastEditing && lastValueShown == false
+                && showEmpty == lastShowEmptyCount && page == lastLabelPage) {
+            return;
+        }
+        labelInputsTracked = true;
+        lastEditing = editing;
+        lastValueShown = valueShown;
+        lastShowEmptyCount = showEmpty;
+        lastLabelPage = page;
+
+        Component label = editing ? Component.empty() : titleLabel(valueShown, showEmpty, page);
         if (label.equals(shownLabel)) return;
         shownLabel = label;
 
@@ -351,14 +384,12 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
         emptyLabel.setX(labelX);
     }
 
-    private Component titleLabel() {
-        if (valueButton != null && SkyblockerCompat.pageValueEnabled() && state.isValueShown(key)) {
-            return SkyblockerCompat.pageValue(key).map(SkyblockerCompat::shortText).orElse(Component.empty());
+    private Component titleLabel(boolean valueShown, boolean showEmpty, PageCache.@Nullable CachedPage page) {
+        if (valueShown) {
+            return SkyblockerCompat.shortTextFor(key);
         }
-        if (!EnhancedStorageConfig.showEmptySlotCount) return Component.empty();
-        String text = PageCache.getInstance().get(key)
-                .map(page -> emptyText(emptySlots(page)))
-                .orElse("");
+        if (!showEmpty || page == null) return Component.empty();
+        String text = emptyText(emptySlots(page));
         MutableComponent label = Component.literal(text);
         if (text.equals(FULL_TEXT)) label = label.withColor(OverlayStyle.fullTextColor() & 0xFFFFFF);
         return label;
@@ -417,11 +448,13 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
             component.extractRenderStateBase(guiGraphics, mouseX, mouseY, partialTick, getWidth(), getHeight());
         }
 
-        Rect value = valueButtonBounds();
-        if (value != null && titleEditor == null) {
-            boolean hovered = value.contains(mouseX, mouseY);
+        if (valueButton != null && titleEditor == null && SkyblockerCompat.pageValueEnabled()) {
+            int vx = getTotalX() + valueButton.x();
+            int vy = getTotalY() + valueButton.y();
+            boolean hovered = mouseX >= vx && mouseX < vx + valueButton.width()
+                    && mouseY >= vy && mouseY < vy + valueButton.height();
             int color = hovered || state.isValueShown(key) ? OverlayStyle.titleColor() : OverlayStyle.secondaryTextColor();
-            guiGraphics.text(Minecraft.getInstance().font, VALUE_BUTTON_TEXT, value.x(), value.y(), color,
+            guiGraphics.text(Minecraft.getInstance().font, VALUE_BUTTON_TEXT, vx, vy, color,
                     OverlayStyle.titleShadow());
         }
     }

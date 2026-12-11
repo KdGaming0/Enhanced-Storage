@@ -54,7 +54,7 @@ public abstract class GuiRendererMixin {
     //? if <26.2 {
     @Inject(method = "render", at = @At("HEAD"))
     private void enhancedstorage$renderPageLayers(GpuBufferSlice fogBuffer, CallbackInfo ci) {
-        if (PageLayerCache.isLayerRenderer((GuiRenderer) (Object) this)) return;
+        if (!PageLayerCache.hasWork() || PageLayerCache.isLayerRenderer((GuiRenderer) (Object) this)) return;
         PageLayerCache.renderPending(renderState, state -> new GuiRenderer(state, bufferSource, submitNodeCollector,
                 featureRenderDispatcher, List.of()), fogBuffer);
     }
@@ -73,7 +73,7 @@ public abstract class GuiRendererMixin {
     //?} else {
     /*@Inject(method = "render", at = @At("HEAD"))
     private void enhancedstorage$renderPageLayers(CallbackInfo ci) {
-        if (PageLayerCache.isLayerRenderer((GuiRenderer) (Object) this)) return;
+        if (!PageLayerCache.hasWork() || PageLayerCache.isLayerRenderer((GuiRenderer) (Object) this)) return;
         PageLayerCache.renderPending(renderState, state -> new GuiRenderer(state, featureRenderDispatcher, List.of()));
     }
 

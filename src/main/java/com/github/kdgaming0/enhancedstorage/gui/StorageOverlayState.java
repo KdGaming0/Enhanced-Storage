@@ -1,6 +1,11 @@
 package com.github.kdgaming0.enhancedstorage.gui;
 
+import com.github.kdgaming0.enhancedstorage.compat.SkyOceanCompat;
 import com.github.kdgaming0.enhancedstorage.config.EnhancedStorageConfig;
+import com.github.kdgaming0.enhancedstorage.gui.highlight.CopyHighlight;
+import com.github.kdgaming0.enhancedstorage.gui.highlight.ItemTotals;
+import com.github.kdgaming0.enhancedstorage.gui.layer.LayerItems;
+import com.github.kdgaming0.enhancedstorage.gui.layer.PageLayerCache;
 import com.github.kdgaming0.enhancedstorage.storage.data.StorageKey;
 import org.jspecify.annotations.Nullable;
 
@@ -18,6 +23,7 @@ public class StorageOverlayState {
     // Used to tell page switch from closing the menu and reopening it
     private long navigatingUntil = 0;
     private final Set<StorageKey> valueShown = new HashSet<>();
+    private int valueShownVersion;
 
     public static StorageOverlayState session() {
         return SESSION;
@@ -29,6 +35,11 @@ public class StorageOverlayState {
 
     public void toggleValueShown(StorageKey key) {
         if (!valueShown.remove(key)) valueShown.add(key);
+        valueShownVersion++;
+    }
+
+    public int valueShownVersion() {
+        return valueShownVersion;
     }
 
     public Set<StorageKey> valueShownKeys() {
@@ -77,9 +88,17 @@ public class StorageOverlayState {
         }
         openKey = null;
         PageOpenSound.onStorageClosed();
+        ItemTotals.clear();
+        CopyHighlight.clear();
+        LayerItems.clearFrame();
+        PageLayerCache.releaseTransientLayers();
+        SkyOceanCompat.forgetPanel();
         scrollBeforeCopyFilter = null;
         // Page values stay on across page switches, but not once the menu is closed.
-        valueShown.clear();
+        if (!valueShown.isEmpty()) {
+            valueShown.clear();
+            valueShownVersion++;
+        }
         if (!EnhancedStorageConfig.rememberSearchOnReopen) {
             searchQuery = "";
         }

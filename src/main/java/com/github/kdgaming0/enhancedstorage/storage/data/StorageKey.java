@@ -31,10 +31,16 @@ public record StorageKey(Type type, int page) {
         if (title.equals("storage")) {
             return Optional.of(INDEX);
         }
-
-        return match(ENDER_CHEST_TITLE, title, Type.ENDER_CHEST)
-                .or(() -> match(BACKPACK_TITLE, title, Type.BACKPACK))
-                .or(() -> match(RIFT_TITLE, title, Type.RIFT));
+        if (title.startsWith("ender chest (")) {
+            return match(ENDER_CHEST_TITLE, title, Type.ENDER_CHEST);
+        }
+        if (title.contains("backpack")) {
+            return match(BACKPACK_TITLE, title, Type.BACKPACK);
+        }
+        if (title.startsWith("rift storage (")) {
+            return match(RIFT_TITLE, title, Type.RIFT);
+        }
+        return Optional.empty();
     }
 
     public static Optional<StorageKey> fromIndexItemText(String text) {
@@ -43,9 +49,13 @@ public record StorageKey(Type type, int page) {
         if (name.contains("locked") || name.contains("empty")) {
             return Optional.empty();
         }
-
-        return match(ENDER_CHEST_ITEM, name, Type.ENDER_CHEST)
-                .or(() -> match(BACKPACK_ITEM, name, Type.BACKPACK));
+        if (name.contains("ender chest page")) {
+            return match(ENDER_CHEST_ITEM, name, Type.ENDER_CHEST);
+        }
+        if (name.contains("backpack slot")) {
+            return match(BACKPACK_ITEM, name, Type.BACKPACK);
+        }
+        return Optional.empty();
     }
 
     // Finds and returns the total number of pages in your rift storage

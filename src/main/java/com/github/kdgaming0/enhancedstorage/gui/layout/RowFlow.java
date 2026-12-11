@@ -1,6 +1,7 @@
 package com.github.kdgaming0.enhancedstorage.gui.layout;
 
 import com.github.kdgaming0.enhancedstorage.gui.StorageOverlayLayout;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -27,7 +28,7 @@ public final class RowFlow {
      * Packs one row from {@code start}; never goes past {@code stop}, and always takes at least one cell.
      */
     public static Row pack(List<Box> boxes, int start, int stop, int limit, int spacing, int emptyHeight) {
-        List<Integer> xs = new ArrayList<>();
+        IntArrayList xs = new IntArrayList(8);
         int used = 0;
         int tallest = 0;
         int i = start;
@@ -40,7 +41,7 @@ public final class RowFlow {
                 Area area = fillArea(boxes, i, stop, x, limit - x, tallest + STACK_TOLERANCE, spacing, emptyHeight);
                 if (area != null) {
                     int height = Math.max(tallest, area.height());
-                    List<Spot> spots = topLine(xs, height);
+                    List<Spot> spots = topLine(xs, height, area.spots().size());
                     spots.addAll(area.spots());
                     return new Row(area.end(), x + area.width(), height, spots, xs.size());
                 }
@@ -53,7 +54,7 @@ public final class RowFlow {
             tallest = Math.max(tallest, box.height());
         }
         int height = tallest > 0 ? tallest : emptyHeight;
-        return new Row(i, used, height, topLine(xs, height), xs.size());
+        return new Row(i, used, height, topLine(xs, height, 0), xs.size());
     }
 
     // Only a shorter page can start a sub-area; fillArea decides whether stacking is worth it.
@@ -61,9 +62,10 @@ public final class RowFlow {
         return box.height() > 0 && box.height() < tallest;
     }
 
-    private static List<Spot> topLine(List<Integer> xs, int height) {
-        List<Spot> spots = new ArrayList<>(xs.size());
-        for (int x : xs) spots.add(new Spot(x, 0, height));
+    private static List<Spot> topLine(IntArrayList xs, int height, int extraCapacity) {
+        int size = xs.size();
+        List<Spot> spots = new ArrayList<>(size + extraCapacity);
+        for (int i = 0; i < size; i++) spots.add(new Spot(xs.getInt(i), 0, height));
         return spots;
     }
 
@@ -73,12 +75,13 @@ public final class RowFlow {
     private static @Nullable Area fillArea(List<Box> boxes, int start, int stop, int areaX, int width,
                                            int maxHeight, int spacing, int emptyHeight) {
         List<Spot> spots = new ArrayList<>();
+        IntArrayList xs = new IntArrayList(8);
         int bottom = 0;
         int widest = 0;
         int lines = 0;
         int i = start;
         while (i < stop) {
-            List<Integer> xs = new ArrayList<>();
+            xs.clear();
             int used = 0;
             int tallest = 0;
             int j = i;
@@ -99,7 +102,7 @@ public final class RowFlow {
             int lineHeight = tallest > 0 ? tallest : emptyHeight;
             if (lineY + lineHeight > maxHeight) break;
 
-            for (int x : xs) spots.add(new Spot(areaX + x, lineY, lineHeight));
+            for (int k = 0; k < xs.size(); k++) spots.add(new Spot(areaX + xs.getInt(k), lineY, lineHeight));
             bottom = lineY + lineHeight;
             widest = Math.max(widest, used);
             lines++;

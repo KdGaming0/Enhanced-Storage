@@ -1,26 +1,29 @@
 package com.github.kdgaming0.enhancedstorage.gui.component.page;
 
 import com.daqem.uilib.gui.component.AbstractComponent;
-import com.daqem.uilib.gui.component.sprite.SpriteComponent;
 import com.github.kdgaming0.enhancedstorage.gui.highlight.CopyHighlight;
 import com.github.kdgaming0.enhancedstorage.gui.highlight.SearchHighlight;
 import com.github.kdgaming0.enhancedstorage.gui.layer.LayerItems;
 import com.github.kdgaming0.enhancedstorage.gui.layout.Rect;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import org.joml.Matrix3x2f;
 import org.jspecify.annotations.Nullable;
 
 public class StorageSlotComponent extends AbstractComponent {
 
     public static final int ITEM_INSET = 1;
     private static final int ITEM_SIZE = 16;
-    private final @Nullable SpriteComponent highlightBack;
-    private final @Nullable SpriteComponent highlightFront;
+    private static final int HIGHLIGHT_SIZE = ITEM_SIZE + ITEM_INSET * 2;
+    private final @Nullable Identifier highlightBackTexture;
+    private final @Nullable Identifier highlightFrontTexture;
     private final @Nullable TooltipItemComponent item;
     private final ItemStack stack;
     private final int itemInset;
+    private final int highlightOffset;
     private SearchState searchState = SearchState.NONE;
 
     public StorageSlotComponent(int x, int y, int width, int height,
@@ -30,16 +33,9 @@ public class StorageSlotComponent extends AbstractComponent {
         super(x, y, width, height);
         this.stack = stack == null ? ItemStack.EMPTY : stack;
         this.itemInset = itemInset(width);
-
-        int highlightOffset = itemInset - ITEM_INSET;
-        int highlightSize = ITEM_SIZE + ITEM_INSET * 2;
-        this.highlightBack = highlightBackTexture == null ? null
-                : new SpriteComponent(highlightOffset, highlightOffset, highlightSize, highlightSize, highlightBackTexture);
-        if (this.highlightBack != null) this.addComponent(this.highlightBack);
-
-        this.highlightFront = highlightFrontTexture == null ? null
-                : new SpriteComponent(highlightOffset, highlightOffset, highlightSize, highlightSize, highlightFrontTexture);
-        if (this.highlightFront != null) this.addComponent(this.highlightFront);
+        this.highlightOffset = itemInset - ITEM_INSET;
+        this.highlightBackTexture = highlightBackTexture;
+        this.highlightFrontTexture = highlightFrontTexture;
 
         if (stack != null && !stack.isEmpty()) {
             this.item = new TooltipItemComponent(itemInset, itemInset, stack, true);
@@ -72,15 +68,27 @@ public class StorageSlotComponent extends AbstractComponent {
     }
 
     public Rect hoverBounds() {
-        int offset = itemInset - ITEM_INSET;
-        int size = ITEM_SIZE + ITEM_INSET * 2;
-        return new Rect(getTotalX() + offset, getTotalY() + offset, size, size);
+        return new Rect(getTotalX() + highlightOffset, getTotalY() + highlightOffset, HIGHLIGHT_SIZE, HIGHLIGHT_SIZE);
     }
 
     protected boolean isHovered(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
         return mouseX >= getTotalX() && mouseX < getTotalX() + getWidth()
                 && mouseY >= getTotalY() && mouseY < getTotalY() + getHeight()
                 && guiGraphics.containsPointInScissor(mouseX, mouseY);
+    }
+
+    private static boolean intersectsScissor(ScreenRectangle scissor, Matrix3x2f pose, int x, int y, int w, int h) {
+        // Fast axis-aligned check matching ScreenRectangle.transformAxisAligned(pose) without allocating.
+        float x0 = pose.m00() * x + pose.m10() * y + pose.m20();
+        float y0 = pose.m01() * x + pose.m11() * y + pose.m21();
+        float x1 = pose.m00() * (x + w) + pose.m10() * (y + h) + pose.m20();
+        float y1 = pose.m01() * (x + w) + pose.m11() * (y + h) + pose.m21();
+        int left = (int) Math.floor(Math.min(x0, x1));
+        int right = (int) Math.ceil(Math.max(x0, x1));
+        int top = (int) Math.floor(Math.min(y0, y1));
+        int bottom = (int) Math.ceil(Math.max(y0, y1));
+        return right > scissor.left() && left < scissor.right()
+                && bottom > scissor.top() && top < scissor.bottom();
     }
 
     // Controls the rendering order: back highlight -> item -> front highlight.
@@ -90,8 +98,7 @@ public class StorageSlotComponent extends AbstractComponent {
         int totalX = getTotalX();
         int totalY = getTotalY();
         ScreenRectangle scissor = guiGraphics.scissorStack.peek();
-        if (scissor != null && !scissor.intersects(
-                new ScreenRectangle(totalX, totalY, getWidth(), getHeight()).transformAxisAligned(guiGraphics.pose()))) {
+        if (scissor != null && !intersectsScissor(scissor, guiGraphics.pose(), totalX, totalY, getWidth(), getHeight())) {
             return;
         }
 
@@ -106,10 +113,9 @@ public class StorageSlotComponent extends AbstractComponent {
         if (CopyHighlight.isCopy(stack)) {
             CopyHighlight.draw(guiGraphics, itemX, itemY);
         }
-        // Children are leaves — extract them directly instead of via extractRenderStateBase,
-        // which allocates two filtered stream lists per component per frame.
-        if (hovered && highlightBack != null) {
-            highlightBack.extractRenderState(guiGraphics, mouseX, mouseY, partialTick, parentWidth, parentHeight);
+        if (hovered && highlightBackTexture != null) {
+            guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, highlightBackTexture,
+                    totalX + highlightOffset, totalY + highlightOffset, HIGHLIGHT_SIZE, HIGHLIGHT_SIZE);
         }
 
         // An animated item kept out of a cached layer takes what is drawn over it along (see LayerItems).
@@ -120,8 +126,9 @@ public class StorageSlotComponent extends AbstractComponent {
             item.extractTooltip(guiGraphics, mouseX, mouseY);
         }
 
-        if (hovered && highlightFront != null) {
-            highlightFront.extractRenderState(guiGraphics, mouseX, mouseY, partialTick, parentWidth, parentHeight);
+        if (hovered && highlightFrontTexture != null) {
+            guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, highlightFrontTexture,
+                    totalX + highlightOffset, totalY + highlightOffset, HIGHLIGHT_SIZE, HIGHLIGHT_SIZE);
         }
 
         if (searchState == SearchState.NO_MATCH) {
