@@ -17,7 +17,7 @@ Enhanced Storage is a Fabric client mod for Hypixel SkyBlock (Minecraft) that re
 
 ## Build system
 
-Stonecutter (multi-Minecraft-version Gradle) generates per-version project copies, so tasks can be prefixed with a version — `./gradlew :26.1:runClient` launches a dev client for that version, against a `run/` directory shared across versions. Versions are declared in `settings.gradle.kts` (currently `26.1`, `26.2` and `26.3`); `26.1` is the VCS/active version, so the checked-in source is the 26.1 variant.
+Stonecutter (multi-Minecraft-version Gradle) generates per-version project copies, so tasks can be prefixed with a version — `./gradlew :26.1:runClient` launches a dev client for that version, against a `run/` directory shared across versions. Versions are declared in `settings.gradle.kts` (currently `26.1`, `26.2`, `26.3` and `26.4`); `26.1` is the VCS/active version, so the checked-in source is the 26.1 variant.
 
 - `./gradlew buildAndCollect` — build and copy the mod jar (+ sources jar) into `build/libs/<mod.version>/`.
 - `./gradlew chiseledSrc` / stonecutter migrate tasks — used only when adding/porting to a new Minecraft version; don't invoke unless asked.

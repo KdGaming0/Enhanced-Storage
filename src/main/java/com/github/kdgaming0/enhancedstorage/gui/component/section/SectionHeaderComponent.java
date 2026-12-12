@@ -210,6 +210,7 @@ public class SectionHeaderComponent extends GridCellComponent implements LiveCel
             component.extractRenderStateBase(graphics, mouseX, mouseY, partialTick, getWidth(), getHeight());
         }
         for (IWidget widget : getWidgets()) {
+            //~ if >=26.4 'graphics, mouseX, mouseY, partialTick)' -> 'graphics)'
             widget.extractRenderState(graphics, mouseX, mouseY, partialTick);
         }
     }

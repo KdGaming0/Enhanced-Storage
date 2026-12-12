@@ -34,15 +34,27 @@ public final class SearchBoxWidget extends EditBoxWidget {
     public void drawFloating(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         drawingFloating = true;
         try {
+            //? if <26.4 {
             extractRenderState(graphics, mouseX, mouseY, partialTick);
+            //?} else {
+            /*extractRenderState(graphics);
+            *///?}
         } finally {
             drawingFloating = false;
         }
     }
 
+    //? if <26.4 {
     @Override
     public void extractWidgetRenderState(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         if (floating && !drawingFloating) return;
         super.extractWidgetRenderState(graphics, mouseX, mouseY, partialTick);
     }
+    //?} else {
+    /*@Override
+    public void extractWidgetRenderState(@NonNull GuiGraphicsExtractor graphics) {
+        if (floating && !drawingFloating) return;
+        super.extractWidgetRenderState(graphics);
+    }
+    *///?}
 }

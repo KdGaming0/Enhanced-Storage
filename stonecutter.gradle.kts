@@ -22,6 +22,13 @@ stonecutter parameters {
         replace("InputConstants.Type.KEYSYM", "InputConstants.Type.KEYBOARD")
         replace("InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), ", "InputConstants.isKeyDown(")
     }
+
+    replacements.string(eval(node.metadata.version, ">=26.4")) {
+        replace("net.minecraft.client.renderer.RenderPipelines", "net.minecraft.client.gui.GuiPipeline")
+        replace("RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA", "GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA")
+        replace("RenderPipelines.GUI_TEXTURED", "GuiPipeline.TEXTURED")
+        replace("isHoveredOrFocused()", "isHighlighted()")
+    }
 }
 
 stonecutter tasks {

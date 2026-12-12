@@ -193,8 +193,16 @@ public class PageViewport extends ScrollContainerWidget {
         return height;
     }
 
+    //? if <26.4 {
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+    //?} else {
+    /*@Override
+    protected void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics) {
+        int mouseX = guiGraphics.mouseX();
+        int mouseY = guiGraphics.mouseY();
+        float partialTick = guiGraphics.partialTicks();
+    *///?}
         if (hoverBlock.blocks(mouseX, mouseY)) {
             mouseX = PageLayerCache.OFFSCREEN_MOUSE;
             mouseY = PageLayerCache.OFFSCREEN_MOUSE;
@@ -211,6 +219,7 @@ public class PageViewport extends ScrollContainerWidget {
         }
 
         guiGraphics.disableScissor();
+        //~ if >=26.4 'guiGraphics, mouseX, mouseY)' -> 'guiGraphics)'
         this.extractScrollbar(guiGraphics, mouseX, mouseY);
     }
 
@@ -406,6 +415,7 @@ public class PageViewport extends ScrollContainerWidget {
                 }
                 if (withRows) {
                     for (IWidget widget : container.getWidgets()) {
+                        //~ if >=26.4 'graphics, mouseX, mouseY, partialTick)' -> 'graphics)'
                         widget.extractRenderState(graphics, mouseX, mouseY, partialTick);
                     }
                 }

@@ -191,6 +191,7 @@ public class PopupComponent extends AbstractComponent {
                                        float partialTick, int parentWidth, int parentHeight) {
         this.extractRenderState(guiGraphics, mouseX, mouseY, partialTick, parentWidth, parentHeight);
         for (IWidget widget : getWidgets()) {
+            //~ if >=26.4 'guiGraphics, mouseX, mouseY, partialTick)' -> 'guiGraphics)'
             widget.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
         }
         for (IComponent component : getComponents()) {

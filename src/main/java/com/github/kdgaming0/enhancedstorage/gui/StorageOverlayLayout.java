@@ -1834,6 +1834,7 @@ public class StorageOverlayLayout {
         addPanelText(panel, x, 17, notice.title(), OverlayStyle.titleColor());
         int y = 28;
         for (FormattedText line : font.getSplitter().splitLines(notice.detail(), width, Style.EMPTY).stream().limit(2).toList()) {
+            //~ if >=26.4 'line.getString()' -> 'line.getString(FormattedText.DEFAULT_MAX_ITERATION)'
             addPanelText(panel, x, y, line.getString(), OverlayStyle.secondaryTextColor());
             y += font.lineHeight + 2;
         }

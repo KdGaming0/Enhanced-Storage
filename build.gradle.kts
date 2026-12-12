@@ -108,7 +108,9 @@ dependencies {
     modCompileOnly("maven.modrinth:skyblock-item-list:${property("deps.sbil_version")}")
     compileOnly("org.polyfrost.oneconfig:mod-toggles:${property("deps.oneconfig_toggles")}")
 
-    modRuntimeOnly("maven.modrinth:resourcepackcached:${property("deps.rpc_version")}")
+    sc.properties.rawOrNull("deps", "rpc_version")?.toString()?.takeIf(String::isNotBlank)?.let {
+        modRuntimeOnly("maven.modrinth:resourcepackcached:$it")
+    }
     modRuntimeOnly("me.djtheredstoner:DevAuth-fabric:1.2.2")
     modRuntimeOnly("maven.modrinth:modmenu:${property("deps.modmenu_version")}")
 }

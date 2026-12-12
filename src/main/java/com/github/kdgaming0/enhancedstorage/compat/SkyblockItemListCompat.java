@@ -184,8 +184,13 @@ public final class SkyblockItemListCompat {
                 // dropped with the last one) would keep its old visibility. Shown only beside a shown list, which also
                 // keeps it hidden where the list hid both.
                 if (itemPanel instanceof FavoritesPanel) {
+                    //? if <26.4 {
                     itemPanel.visible = showsFavorites() && list != null && list.visible
                             && itemPanel.getWidth() >= MIN_PANEL_WIDTH;
+                    //?} else {
+                    /*itemPanel.setVisible(showsFavorites() && list != null && list.isVisible()
+                            && itemPanel.getWidth() >= MIN_PANEL_WIDTH);
+                    *///?}
                 }
             }
         }

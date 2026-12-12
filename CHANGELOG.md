@@ -24,6 +24,7 @@
 - Fixed hovering an item you just put into a page sometimes showing the page name and empty slot count instead of the item's tooltip.
 
 ### Other Changes
+- Added support for Minecraft 26.4.
 - Cleaned up the mod's code behind the scenes. Nothing should look or work differently, but let me know if something does.
 - Updated the mod's dependencies to their latest versions.
 

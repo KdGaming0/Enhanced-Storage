@@ -38,6 +38,10 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+//? if >=26.4 {
+/*import net.minecraft.client.gui.components.inventory.SlotGroup;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
+*///?}
 import org.joml.Matrix3x2f;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -189,7 +193,7 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
         this.leftPos = boxLeft;
         this.topPos = boxTop;
 
-        slotPlacer.sync(this.leftPos, this.topPos);
+        syncSlots();
 
         // Not while a clicked page is still opening: that would end the page switch early, so the server closing this
         // menu would count as closing storage (scroll and search reset, the screen closing for a frame).
@@ -222,26 +226,41 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
         OverlayScale.restoreGameScale(Minecraft.getInstance());
     }
 
+    //~ if >=26.4 'guiGraphics, int mouseX, int mouseY)' -> 'guiGraphics)' {
     @Override
     protected void extractLabels(@NonNull GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
+    //~}
     }
 
     /**
      * Calculates what counts as "inside" and only return true if the click is outside the overlay visual parts.
      */
+    //~ if >=26.4 'double mx, double my, int xo, int yo)' -> 'double mx, double my)' {
     @Override
     protected boolean hasClickedOutside(double mx, double my, int xo, int yo) {
+    //~}
         return !isInsideOverlay(mx, my);
     }
 
+    //? if <26.4 {
     @Override
     public void extractRenderState(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    //?} else {
+    /*@Override
+    public void extractRenderState(@NonNull GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
+    *///?}
         autoScrolledToOpenCard = true;
         CopyHighlight.setTarget(hoveredStack(mouseX, mouseY));
         ItemTotals.updateSlots(layout.context(), openKey, this.menu.slots, MenuLayout.containerSlots(this.menu),
                 openKey.type() != StorageKey.Type.STORAGE_INDEX, this.menu.getStateId() * 31 + localSlotChanges);
         layout.updateCopyFilter();
+        //? if <26.4 {
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        //?} else {
+        /*super.extractRenderState(graphics);
+        *///?}
         if (this.menu.getCarried().isEmpty()) ItemTotals.extractBox(graphics, this.font, mouseX, mouseY);
         layout.setQuickNavBottomTabSelected(bottomTabSelectedThisFrame);
         if (refocusRrvSearchBar) {
@@ -260,26 +279,47 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
         return layout.hoveredCachedStack(mouseX, mouseY);
     }
 
+    //? if <26.4 {
     @Override
     public void extractContents(@NonNull GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float a) {
+    //?} else {
+    /*@Override
+    public void extractContents(@NonNull GuiGraphicsExtractor guiGraphics) {
+        int mouseX = guiGraphics.mouseX();
+        int mouseY = guiGraphics.mouseY();
+        float a = guiGraphics.partialTicks();
+    *///?}
         // Before the slots are placed from the rows, so the open page's live slots move with a smooth scroll.
         layout.advanceScrollGlides();
-        slotPlacer.sync(this.leftPos, this.topPos);
+        syncSlots();
+        //? if <26.4 {
         super.extractContents(guiGraphics, mouseX, mouseY, a);
+        //?} else {
+        /*super.extractContents(guiGraphics);
+        *///?}
         // After the slots, in a stratum of its own: items draw over anything earlier in theirs.
         if (layout.hasFloating()) {
             guiGraphics.nextStratum();
             layout.extractFloating(guiGraphics, mouseX, mouseY, a);
         }
         // A live slot holding an item shows its own tooltip, even if the cached copy still has it empty.
-        if (this.menu.getCarried().isEmpty() && (this.hoveredSlot == null || !this.hoveredSlot.hasItem())) {
+        Slot hovered = hoveredSlot();
+        if (this.menu.getCarried().isEmpty() && (hovered == null || !hovered.hasItem())) {
             layout.extractOverlayTooltip(guiGraphics, mouseX, mouseY);
         }
         RRVCompat.renderHighlightAbove(this, guiGraphics, mouseX, mouseY, a);
     }
 
+    //? if <26.4 {
     @Override
     public void extractBackground(@NonNull GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+    //?} else {
+    /*@Override
+    public void extractBackground(@NonNull GuiGraphicsExtractor guiGraphics) {
+        int mouseX = guiGraphics.mouseX();
+        int mouseY = guiGraphics.mouseY();
+        float partialTick = guiGraphics.partialTicks();
+    *///?}
         if (RRVCompat.isLoaded()) {
             sinkForeignRrvWidgets();
         }
@@ -288,7 +328,11 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
         backgroundMouseY = mouseY;
         backgroundPartialTick = partialTick;
         rrvDrawnInBackground = false;
+        //? if <26.4 {
         super.extractBackground(guiGraphics, mouseX, mouseY, partialTick);
+        //?} else {
+        /*super.extractBackground(guiGraphics);
+        *///?}
         // Rendering RRV's overlay early, in the background stratum, so everything this screen draws appears on top of it and not the other way around.
         if (RRVCompat.isLoaded() && !rrvDrawnInBackground) {
             drawRrvBelow(guiGraphics, mouseX, mouseY, partialTick);
@@ -408,8 +452,10 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
     }
 
     // The server already closed this menu while a deferred close is pending, so clicks would target a dead container.
+    //~ if >=26.4 '@Nullable Slot slot' -> '@Nullable SlotWidget slot' {
     @Override
     protected void slotClicked(@Nullable Slot slot, int slotId, int buttonNum, @NonNull ContainerInput containerInput) {
+    //~}
         // Also while another page is opening: this menu is on its way out.
         if (deferredCloseAt != 0 || pendingKey != null) return;
         super.slotClicked(slot, slotId, buttonNum, containerInput);
@@ -624,11 +670,33 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
+    private void syncSlots() {
+        slotPlacer.sync(this.leftPos, this.topPos);
+        //? if >=26.4 {
+        /*for (SlotGroup group : ((AbstractContainerScreenAccessor) this).enhancedstorage$getSlotGroups()) {
+            for (SlotWidget widget : group.children()) {
+                Slot slot = widget.slot();
+                widget.setPosition(this.leftPos + slot.x - 1, this.topPos + slot.y - 1);
+            }
+        }
+        *///?}
+    }
+
+    private @Nullable Slot hoveredSlot() {
+        //? if <26.4 {
+        return this.hoveredSlot;
+        //?} else {
+        /*SlotWidget widget = this.getHoveredSlot();
+        return widget != null ? widget.slot() : null;
+        *///?}
+    }
+
     /**
      * Draws the live slots from a cached layer (see {@link LiveSlotLayer}), redrawn only when they change, with the
      * hovered slot drawn live into a gap in it. While dragging an item across slots vanilla's split preview changes
      * every frame, so the slots are drawn directly then.
      */
+    //? if <26.4 {
     @Override
     protected void extractSlots(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         if (!EnhancedStorageConfig.cacheLiveSlots || this.isQuickCrafting) {
@@ -751,6 +819,148 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
 
         graphics.disableScissor();
     }
+    //?} else {
+    /*@Override
+    protected void extractSlots(@NonNull GuiGraphicsExtractor graphics) {
+        if (!EnhancedStorageConfig.cacheLiveSlots || ((AbstractContainerScreenAccessor) this).enhancedstorage$isQuickCrafting()) {
+            extractSlotsDirect(graphics);
+            return;
+        }
+        Rect area = liveSlotArea();
+        if (area == null) return;
+
+        PageLayerCache cache = PageLayerCache.SLOTS;
+        ItemStack carried = this.menu.getCarried();
+        int generation = cache.sync(graphics);
+        Matrix3x2f pose = graphics.pose();
+        int stateId = this.menu.getStateId();
+        int positions = slotPlacer.positionVersion();
+        int carriedCount = carried.getCount();
+        boolean searching = state.isSearching();
+        String query = state.getSearchQuery();
+        Object copyTargetId = CopyHighlight.targetIdentity();
+        if (slotLayer.needsRedraw(generation, area.x(), area.y(), area.right(), area.bottom(), pose,
+                stateId, positions, localSlotChanges, carried, carriedCount, searching, query, copyTargetId, graphics)) {
+            GuiGraphicsExtractor layer = cache.beginLayer(graphics, area.x(), area.y(), area.width(), area.height());
+            extractSlotsDirect(layer);
+            slotLayer.drawn(generation, area.x(), area.y(), area.right(), area.bottom(), pose,
+                    stateId, positions, localSlotChanges, carried, carriedCount, searching, query, copyTargetId,
+                    cache.endLayer(layer));
+        }
+
+        graphics.nextStratum();
+        SlotWidget hoveredWidget = this.getHoveredSlot();
+        Slot hovered = hoveredWidget != null ? hoveredWidget.slot() : null;
+        boolean live = hovered != null && hovered.isActive() && !LiveSlotPlacer.isParked(hovered);
+        Rect gap = live ? new Rect(hovered.x + this.leftPos - 1, hovered.y + this.topPos - 1,
+                SLOT_ITEM_SIZE + 2, SLOT_ITEM_SIZE + 2) : null;
+        cache.blitAround(graphics, area.x(), area.y(), area.right(), area.bottom(), gap);
+        if (gap != null) {
+            graphics.nextStratum();
+            slotsInStratum = SLOTS_PER_STRATUM;
+            extractSlotWidget(graphics, hoveredWidget);
+        }
+    }
+
+    private void extractSlotsDirect(GuiGraphicsExtractor graphics) {
+        slotsInStratum = SLOTS_PER_STRATUM;
+        var accessor = (AbstractContainerScreenAccessor) this;
+        for (SlotGroup group : accessor.enhancedstorage$getSlotGroups()) {
+            for (SlotWidget widget : group.children()) {
+                Slot slot = widget.slot();
+                if (!slot.isActive() || LiveSlotPlacer.isParked(slot)) continue;
+                accessor.enhancedstorage$updateQuickCrafting(widget);
+                extractSlotWidget(graphics, widget);
+            }
+        }
+    }
+
+    // What the cached slots cover in screen space: all shown slots with room for what is drawn just past an item
+    // (its count), kept on the screen. Null if no slot is shown.
+    private @Nullable Rect liveSlotArea() {
+        int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, y1 = Integer.MIN_VALUE;
+        for (Slot slot : this.menu.slots) {
+            if (LiveSlotPlacer.isParked(slot) || !slot.isActive()) continue;
+            int sx = slot.x + this.leftPos;
+            int sy = slot.y + this.topPos;
+            x0 = Math.min(x0, sx);
+            y0 = Math.min(y0, sy);
+            x1 = Math.max(x1, sx + SLOT_ITEM_SIZE);
+            y1 = Math.max(y1, sy + SLOT_ITEM_SIZE);
+        }
+        if (x0 > x1) return null;
+        int margin = 2;
+        x0 = Math.max(x0 - margin, 0);
+        y0 = Math.max(y0 - margin, 0);
+        x1 = Math.min(x1 + margin, this.width);
+        y1 = Math.min(y1 + margin, this.height);
+        return x1 > x0 && y1 > y0 ? new Rect(x0, y0, x1 - x0, y1 - y0) : null;
+    }
+
+    private void nextStratumPerRow(GuiGraphicsExtractor graphics) {
+        if (slotsInStratum++ == SLOTS_PER_STRATUM) {
+            graphics.nextStratum();
+            slotsInStratum = 1;
+        }
+    }
+
+    private void extractSlotWidget(GuiGraphicsExtractor graphics, SlotWidget widget) {
+        Slot slot = widget.slot();
+        if (LiveSlotPlacer.isParked(slot)) return;
+
+        int slotX = slot.x + this.leftPos;
+        int slotY = slot.y + this.topPos;
+        Rect viewport = slotPlacer.viewport();
+        if (viewport == null || slot.index >= MenuLayout.containerSlots(this.menu)) {
+            nextStratumPerRow(graphics);
+            if (CopyHighlight.hasTarget() && CopyHighlight.isCopy(slot.getItem()))
+                CopyHighlight.draw(graphics, slotX, slotY);
+            widget.extractRenderState(graphics);
+            return;
+        }
+
+        if (slotY + 2 * SLOT_ITEM_SIZE <= viewport.y() || slotY - SLOT_ITEM_SIZE >= viewport.bottom()
+                || slotX + 2 * SLOT_ITEM_SIZE <= viewport.x() || slotX - SLOT_ITEM_SIZE >= viewport.right()) {
+            return;
+        }
+
+        nextStratumPerRow(graphics);
+        graphics.enableScissor(viewport.x(), viewport.y(), viewport.right(), viewport.bottom());
+
+        boolean searching = state.isSearching();
+        ItemStack stack = searching || CopyHighlight.hasTarget() ? slot.getItem() : ItemStack.EMPTY;
+        boolean match = searching && liveSearch.matches(slot.index, stack, state.getSearchQuery());
+
+        if (searching && match) {
+            SearchHighlight.drawMatch(graphics, slotX, slotY);
+        }
+        if (CopyHighlight.isCopy(stack)) {
+            CopyHighlight.draw(graphics, slotX, slotY);
+        }
+
+        widget.extractRenderState(graphics);
+
+        if (searching && !match) {
+            SearchHighlight.drawNoMatch(graphics, slotX, slotY);
+        }
+
+        graphics.disableScissor();
+    }
+
+    @Override
+    protected @Nullable SlotWidget getHoveredSlot() {
+        double xm = this.minecraft.mouseHandler.getScaledXPos(this.minecraft.getWindow());
+        double ym = this.minecraft.mouseHandler.getScaledYPos(this.minecraft.getWindow());
+        if (layout.isOverFloating(xm, ym)) return null;
+        SlotWidget widget = super.getHoveredSlot();
+        if (widget == null) return null;
+        Slot slot = widget.slot();
+        if (LiveSlotPlacer.isParked(slot)) return null;
+        Rect clip = slotPlacer.clipAt(slot.x, slot.y);
+        if (clip != null && !clip.contains(xm, ym)) return null;
+        return widget;
+    }
+    *///?}
 
     @Override
     protected boolean isHovering(int left, int top, int w, int h, double xm, double ym) {
@@ -800,6 +1010,9 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
     private boolean dispatchToWidgets(MouseButtonEvent event, boolean doubleClick, boolean coveredByGui) {
         for (GuiEventListener child : this.children()) {
             if (coveredByGui && isRrvWidget(child)) continue;
+            //? if >=26.4 {
+            /*if (child instanceof SlotGroup) continue;
+            *///?}
             if (child.mouseClicked(event, doubleClick)) {
                 this.setFocused(child);
                 if (!child.isFocused()) {
@@ -906,7 +1119,7 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
             return true;
         }
         if (layout.handleNavigationKey(event)) return true;
-        if (box != null && SearchAutofocus.shouldFocus(event, this.hoveredSlot != null || !CopyHighlight.hovered().isEmpty())) {
+        if (box != null && SearchAutofocus.shouldFocus(event, hoveredSlot() != null || !CopyHighlight.hovered().isEmpty())) {
             SearchAutofocus.focus(this, box);
             box.keyPressed(event);
             return true;
@@ -915,16 +1128,26 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
     }
 
     private record SunkRrvRenderable(StorageContainerScreen screen, Renderable delegate) implements Renderable {
+        //~ if >=26.4 'graphics, int mouseX, int mouseY, float a)' -> 'graphics)' {
         @Override
         public void extractRenderState(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+        //~}
         }
 
         void extractInBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+            //? if <26.4 {
             if (screen.isInsideOverlay(mouseX, mouseY)) {
                 delegate.extractRenderState(graphics, -9999, -9999, a);  // Suppress hover when covered by this screen
             } else {
                 delegate.extractRenderState(graphics, mouseX, mouseY, a);
             }
+            //?} else {
+            /*if (screen.isInsideOverlay(mouseX, mouseY)) {
+                graphics.extractWithoutMouse(() -> delegate.extractRenderState(graphics));
+            } else {
+                delegate.extractRenderState(graphics);
+            }
+            *///?}
         }
     }
 }

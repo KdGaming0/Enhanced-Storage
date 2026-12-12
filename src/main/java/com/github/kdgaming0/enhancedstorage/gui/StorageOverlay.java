@@ -349,8 +349,15 @@ public class StorageOverlay extends AbstractScreen {
         return super.mouseClicked(event, doubleClick);
     }
 
+    //? if <26.4 {
     @Override
     public void extractRenderState(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    //?} else {
+    /*@Override
+    public void extractRenderState(@NonNull GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
+    *///?}
         realMouseX = mouseX;
         realMouseY = mouseY;
         boolean blocked = popup != null || drag.isActive();
@@ -363,9 +370,17 @@ public class StorageOverlay extends AbstractScreen {
         }
         layout.updateCopyFilter();
         if (popup != null) {
+            //? if <26.4 {
             super.extractRenderState(graphics, -9999, -9999, partialTick);
+            //?} else {
+            /*graphics.extractWithoutMouse(() -> super.extractRenderState(graphics));
+            *///?}
         } else {
+            //? if <26.4 {
             super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+            //?} else {
+            /*super.extractRenderState(graphics);
+            *///?}
             if (!drag.isActive() && renameBox == null) layout.extractOverlayTooltip(graphics, mouseX, mouseY);
             ItemTotals.extractBox(graphics, this.font, mouseX, mouseY);
         }

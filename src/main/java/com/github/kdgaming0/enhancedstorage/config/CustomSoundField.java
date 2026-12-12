@@ -25,8 +25,13 @@ public final class CustomSoundField {
             if (!(screen instanceof MidnightConfigScreen configScreen) || !EnhancedStorage.MOD_ID.equals(configScreen.modid)) return;
             EditBox[] cachedBox = new EditBox[1];
             String[] lastValue = new String[1];
+            //? if <26.4 {
             ScreenEvents.beforeExtract(screen).register((s, graphics, mouseX, mouseY, delta) ->
                     recolor(configScreen, cachedBox, lastValue));
+            //?} else {
+            /*ScreenEvents.beforeExtract(screen).register((s, graphics) ->
+                    recolor(configScreen, cachedBox, lastValue));
+            *///?}
         });
     }
 

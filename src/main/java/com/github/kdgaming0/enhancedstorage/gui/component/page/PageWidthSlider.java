@@ -69,8 +69,10 @@ public class PageWidthSlider extends AbstractSliderButton implements IWidget {
         if (slots != initialSlots) onCommit.accept(slots);
     }
 
+    //~ if >=26.4 'graphics, int mouseX, int mouseY, float partialTick)' -> 'graphics)' {
     @Override
     public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    //~}
         int color = ARGB.white(this.alpha);
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Sprite.SLIDER_BUTTON.id(),
                 getX(), getY(), getWidth(), getHeight(), color);

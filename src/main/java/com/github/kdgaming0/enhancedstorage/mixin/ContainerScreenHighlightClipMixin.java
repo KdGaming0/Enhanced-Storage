@@ -16,6 +16,7 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(AbstractContainerScreen.class)
 public abstract class ContainerScreenHighlightClipMixin {
 
+    //? if <26.4 {
     @Shadow
     protected Slot hoveredSlot;
 
@@ -74,4 +75,5 @@ public abstract class ContainerScreenHighlightClipMixin {
         if (hoveredSlot == null || !(((Object) this) instanceof IHighlightClipProvider provider)) return null;
         return provider.enhancedstorage$getHighlightClip(hoveredSlot);
     }
+    //?}
 }

@@ -33,6 +33,12 @@ import com.mojang.blaze3d.textures.FilterMode;
 /*import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.textures.FilterMode;
  *///?}
+//? if >=26.4 {
+/*import com.mojang.renderpearl.api.commands.RenderPass;
+import net.minecraft.client.renderer.RenderPassLayouts;
+import java.util.Optional;
+import java.util.OptionalDouble;
+ *///?}
 
 /**
  * Offscreen GUI layer for overlay content that rarely changes between frames.
@@ -287,11 +293,22 @@ public final class PageLayerCache {
             int top = Math.clamp((long) rect.top() * scale, 0, layer.height);
             int bottom = Math.clamp((long) rect.bottom() * scale, 0, layer.height);
             if (right <= left || bottom <= top) continue;
+            //? if <26.4 {
             //~ if >=26.3 'bottom - top)' -> 'bottom - top, 0)' {
             RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
                     layer.getColorTexture(), GuiRenderer.CLEAR_COLOR, layer.getDepthTexture(), clearDepth(),
                     left, layer.height - bottom, right - left, bottom - top);
             //~}
+            //?} else {
+            /*try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                    () -> "Clear " + name,
+                    RenderPassLayouts.COLOR_DEPTH,
+                    layer.getColorTextureView(), Optional.of(GuiRenderer.CLEAR_COLOR),
+                    layer.getDepthTextureView(), OptionalDouble.of(clearDepth()),
+                    new RenderPass.RenderArea(left, layer.height - bottom, right - left, bottom - top))) {
+                // Load-clear pass over the dirty sub-rectangle.
+            }
+            *///?}
         }
         dirty.clear();
     }

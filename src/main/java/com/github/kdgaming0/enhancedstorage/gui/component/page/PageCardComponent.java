@@ -440,6 +440,7 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
 
         // Render the background/button widget first
         for (IWidget widget : getWidgets()) {
+            //~ if >=26.4 'guiGraphics, mouseX, mouseY, partialTick)' -> 'guiGraphics)'
             widget.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
         }
 

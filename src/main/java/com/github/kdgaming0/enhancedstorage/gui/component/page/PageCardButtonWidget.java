@@ -43,8 +43,10 @@ public class PageCardButtonWidget extends ButtonWidget {
                 () -> sprites, onPress);
     }
 
+    //~ if >=26.4 'guiGraphics, int mouseX, int mouseY, float partialTick)' -> 'guiGraphics)' {
     @Override
     protected void extractContents(@NonNull GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+    //~}
         WidgetSprites sprites = spriteSupplier.get();
         guiGraphics.blitSprite(
                 RenderPipelines.GUI_TEXTURED,

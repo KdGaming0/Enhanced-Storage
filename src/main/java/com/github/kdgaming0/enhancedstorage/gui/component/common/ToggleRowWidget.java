@@ -42,8 +42,10 @@ public class ToggleRowWidget extends ButtonWidget {
         return (color & 0xFFFFFF) | 0x80000000;
     }
 
+    //~ if >=26.4 'guiGraphics, int mouseX, int mouseY, float partialTick)' -> 'guiGraphics)' {
     @Override
     protected void extractContents(@NonNull GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+    //~}
         Identifier sprite = checked ? Sprite.PAGE_CARD_ACTIVE.id()
                 : active && isHoveredOrFocused() ? Sprite.PAGE_CARD_HOVER.id()
                 : Sprite.PAGE_CARD_IDLE.id();
