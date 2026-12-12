@@ -68,6 +68,11 @@ public final class RRVCompat {
     // Render the RRV overlay below the Storage Overlay so the item list nav buttons don't interfere with the overlay when it is open.
     public static void renderOverlayBelow(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
         if (!LOADED) return;
+        // RRV initializes its overlays (e.g. SidePanelOverlay's next/back buttons) on the first extractContents pass,
+        // after our extractBackground runs; skip early rendering until onScreenChanged() has populated screenContextMap.
+        if (OverlayManager.INSTANCE.currentInfo() == null || OverlayManager.INSTANCE.screenContextMap().isEmpty()) {
+            return;
+        }
         renderingEarly = true;
         try {
             // RRV normally draws its panel backgrounds in Fabric's after-background event, which comes after our early

@@ -22,6 +22,7 @@
 ### Bug Fixes
 - Fixed items you just put into a page sometimes not showing on that page after switching to another page.
 - Fixed hovering an item you just put into a page sometimes showing the page name and empty slot count instead of the item's tooltip.
+- Fixed a crash when opening storage as the first menu after joining the game while RRV is installed.
 
 ### Other Changes
 - Added support for Minecraft 26.4.
