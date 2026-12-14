@@ -48,6 +48,7 @@ public class EnhancedStorageMixinPlugin implements IMixinConfigPlugin {
             Map.entry("RRVItemViewOverlayMixin", List.of("renderItemHighlighting")),
             Map.entry("RRVOverlayManagerMixin", List.of("renderAll")),
             Map.entry("RRVOverlayManagerBackgroundMixin", List.of("renderAllBackground")),
+            Map.entry("RRVOverlayManagerScrollMixin", List.of("scrollMouse")),
             Map.entry("RRVSearchBarMixin", List.of("mouseClicked")),
             Map.entry("SkyblockerQuickNavButtonMixin", List.of("updateCoordinates")),
             Map.entry("SkyHanniChestValueMixin", List.of("isValidStorage")),

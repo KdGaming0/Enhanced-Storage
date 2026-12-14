@@ -11,6 +11,7 @@
     "compat.rrv.RRVItemViewOverlayMixin",
     "compat.rrv.RRVOverlayManagerBackgroundMixin",
     "compat.rrv.RRVOverlayManagerMixin",
+    "compat.rrv.RRVOverlayManagerScrollMixin",
     "compat.rrv.RRVSearchBarMixin",
     "compat.skyblocker.SkyblockerQuickNavButtonMixin",
     "compat.skyhanni.SkyHanniChestValueMixin",

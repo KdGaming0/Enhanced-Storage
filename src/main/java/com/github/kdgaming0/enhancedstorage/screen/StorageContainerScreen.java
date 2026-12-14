@@ -421,7 +421,7 @@ public class StorageContainerScreen extends AbstractContainerScreen<ChestMenu> i
         rrvDrawnInBackground = true;
     }
 
-    private boolean isInsideOverlay(double mx, double my) {
+    public boolean isInsideOverlay(double mx, double my) {
         return Rect.contains(layout.getPageOverviewBounds(), mx, my)
                 || layout.isOverCenteredPage(mx, my)
                 || layout.isOverFloating(mx, my)
