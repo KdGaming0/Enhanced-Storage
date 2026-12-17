@@ -34,11 +34,12 @@ While in Edit Mode, you have the following options:
   - Press Enter or click outside the title to save, press Escape to cancel, and clear the name to reset it.
 - **Reorder Pages:** Click and drag any page to reorder it. Dropping on the left half of a page puts it before that page, and the right half puts it after.
 - **Custom Page Widths:** Right-click any page and choose how wide it should be, from 2 to 18 slots.
+- **Page Colors:** Right-click any page and choose **Page Color...** to color it using the color picker, 16 dye presets, or a `#RRGGBB` hex code. Press Escape to revert, or click outside (or press Enter in the hex box) to save. You can also turn on **Follow Backpack Color** in the settings to automatically tint dyed backpack pages to match their backpack color (a custom color overrides this), and customize whether slots and Nav Bar icons are tinted as well.
 - **Stacked Pages:** Drag a page onto the top or bottom edge of another page, and they'll stack together in one column. The pages around a stack treat it as a single page, so you can, for example, place one tall page beside two wide pages stacked on top of each other. Pages in a stack always share the same width, and you can still drag each page on its own. To take a page out of a stack, drag it somewhere else, or right-click it and choose **Remove from Stack**.
 - **Spacers:** Spacers are empty, invisible pages that you can place between existing pages. To add a spacer, right-click any page. You'll see an option to add a spacer before or after it. Once you've added a spacer, you can change its width or tell it to use the rest of the row. For example, if you add a spacer after page 1 and make it use the rest of the row, no more pages will appear in that row.
 - **Sections:** Hover your mouse between two rows of pages, and the text "Add new section here" will appear. Click it to create a section. Once you have created a section, you can drag pages into it. Sections are perfect for grouping pages by activity, such as keeping all your farming-related stuff in one section and mining stuff in another. Sections can also be collapsed to hide pages and save space if you don't need to see their contents often, such as when you have a few pages with investments.
-- **Undo and Redo:** Press <kbd>Ctrl</kbd> + <kbd>Z</kbd> to undo your last change and <kbd>Ctrl</kbd> + <kbd>Y</kbd> (or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd>) to redo it. This works for moving, stacking, renaming, page widths, spacers and sections. After you reset or import a layout, an **Undo** button appears in the Edit Mode panel so you can get your old layout back with one click.
-- **Share Your Layout:** Click the **Share** button in Edit Mode and choose **Copy Layout** to copy your layout to the clipboard as text. Send it to a friend, or save it somewhere safe as a backup, for example when you move to a new computer. To use a layout, copy the whole text, click **Share**, and choose **Paste Layout**. You can choose what to bring over: the page arrangement, page widths, and page names. Pages the other player doesn't have are skipped, and pages that aren't in the shared layout keep their usual spot.
+- **Undo and Redo:** Press <kbd>Ctrl</kbd> + <kbd>Z</kbd> to undo your last change and <kbd>Ctrl</kbd> + <kbd>Y</kbd> (or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd>) to redo it. This works for moving, stacking, renaming, page widths, page colors, spacers and sections. After you reset or import a layout, an **Undo** button appears in the Edit Mode panel so you can get your old layout back with one click.
+- **Share Your Layout:** Click the **Share** button in Edit Mode and choose **Copy Layout** to copy your layout to the clipboard as text. Send it to a friend, or save it somewhere safe as a backup, for example when you move to a new computer. To use a layout, copy the whole text, click **Share**, and choose **Paste Layout**. You can choose what to bring over: the page arrangement, page widths, page names, and page colors. Pages the other player doesn't have are skipped, and pages that aren't in the shared layout keep their usual spot.
 
 ### Nav Bar / Storage Overview
 
@@ -52,6 +53,9 @@ You can optionally enable a Nav Bar that adds a widget to the left or right of t
 
 The inventory can be moved to the left or right of the storage overlay to give the pages more room, letting you see even more pages and items at once. It works great with the Nav Bar when the Storage Overview is disabled.
 
+- **Hide Until Page Open:** Keeps your inventory out of the way while you browse and only shows it once you open a page.
+- **Open Page in Center:** Shows the page you open in the middle of the screen with your inventory right below it. Click another page to switch to it, or click outside to go back to the storage menu.
+
 ### Search
 
 <img src="https://cdn.modrinth.com/data/ICyROmSc/images/d5553d26ca989ed79c8e5d39516ce6ff461f22de.webp" alt="Typing a search query and the overlay filtering down to only the pages with matching items" width="400" align="right" style="float: right; margin-left: 16px">
@@ -62,6 +66,7 @@ When searching, pages without matches are hidden by default. In the settings, yo
 
 More search options:
 
+- **Search Bar Position:** Place the search bar in your inventory (default), above the pages, or in any corner of the screen. In a corner, it floats over your pages and widens while you type.
 - **Search Bar Autofocus:** Start typing while the overlay is open without having to click the search bar first.
 - **Search Page and Section Names:** Find pages and sections by their custom names.
 - **Search-fill keybind:** Fills the search bar with the name of the item under your cursor. It has no default key, so set one in Controls.
@@ -88,11 +93,15 @@ Fit more on the screen:
 - **Compact Name** makes the page a bit shorter and shows the name in the smallest space needed. The name will overlap the edge of the page. You can also turn off the name entirely.
 - **Slot Size** can be set to **Compact**, which reduces the slot size from 18px to 16px. You can see more items at once, but the items will overlap the slot edges.
 - **Layout Density** lets you quickly change how much padding the menu uses around its items. You can choose **Normal**, **Compact**, or **Dense**. Normal is the default. Compact moves everything closer together, while Dense moves everything even closer and uses less padding, so more pages are visible at once. A **Custom** option lets you fine-tune all the values yourself.
+- **Borderless Overlay** removes the background from the main overlay and sections and spreads pages across the full width of the screen, with simple outlines around sections.
 
 ### Other
 
 - By default, a small number appears in the top right of each page to show how many slots are free. You can turn this off. When a page is full, the word "Full" appears in red, so it's easy to see which pages are full.
 - **Overlay GUI Scale:** A separate GUI scale for the overlay. 0 follows your normal GUI scale. It also scales other mods drawing on the same screen.
+- **Smooth Scrolling:** Glides smoothly when scrolling pages and the Nav Bar (can be turned off in settings).
+- **Instant Page Open:** Shows a clicked page immediately from its cached contents while waiting for the server to respond (can be turned off in settings).
+- **Page Open Sound:** Plays the page-open sound the moment you click, with options for volume, using one sound across Ender Chests and Backpacks, or choosing any custom Minecraft sound.
 - **Invert Scroll Direction** for the pages and the Nav Bar.
 - **Hide Enchant Glint on Cached Pages.**
 - **Center the whole overlay**, rather than just the storage part. This is useful when the inventory is on the side.
@@ -133,7 +142,13 @@ Two settings help with this. **Enchant Glint Refresh Rate** (default: 30 FPS) up
 
 The mod should work with most, if not all, other mods. If you find an issue, please let me know.
 
-Compatibility has been added for Skyblocker's Quick Nav (the storage overlay resizes to fit the Quick Nav buttons) and for RRV.
+Built-in compatibility is included for:
+
+- **Skyblocker:** Resizes the overlay to fit Quick Nav buttons, and adds a **$** button next to each page title to show the page's total value using Skyblocker's prices.
+- **SkyOcean:** Moves the overlay aside when Craft Helper has an active recipe so the Craft Helper panel isn't covered.
+- **SkyHanni:** Docks SkyHanni's Chest Value list in a panel to the left of your pages instead of floating over the screen.
+- **SkyBlock Item List:** Shows its item list beside your pages (with configurable width and toggle under Layout), and lets you look up recipes/uses and add favorites from cached pages too.
+- **RRV:** Works alongside RRV's side panel, and recipe/usage keys work on items in cached pages as well as the open page.
 
 ## Installation
 

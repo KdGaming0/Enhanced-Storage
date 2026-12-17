@@ -10,7 +10,7 @@ pluginManagement {
 }
 
 plugins {
-    id("dev.kikugie.stonecutter") version "0.10"
+    id("dev.kikugie.stonecutter") version "0.10.1"
     id("dev.kikugie.loom-back-compat") version "0.4.3"
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
@@ -21,7 +21,7 @@ stonecutter {
         version("26.1", "26.1.2")
         version("26.2")
         version("26.3")
-        version("26.4")
+        version("26.4", "26.4.1")
         vcsVersion = "26.1"
     }
 }
