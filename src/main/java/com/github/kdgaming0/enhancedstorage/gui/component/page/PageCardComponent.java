@@ -17,6 +17,7 @@ import com.github.kdgaming0.enhancedstorage.gui.layout.PartialHoverCell;
 import com.github.kdgaming0.enhancedstorage.gui.layout.Rect;
 import com.github.kdgaming0.enhancedstorage.storage.data.LayoutEntry;
 import com.github.kdgaming0.enhancedstorage.storage.data.PageCache;
+import com.github.kdgaming0.enhancedstorage.storage.data.PageColors;
 import com.github.kdgaming0.enhancedstorage.storage.data.PageNames;
 import com.github.kdgaming0.enhancedstorage.storage.data.StorageKey;
 import com.github.kdgaming0.enhancedstorage.util.ItemSearch;
@@ -26,6 +27,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.WidgetSprites;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
@@ -63,15 +65,21 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
     private final Mode mode;
     private final List<ItemStack> items;
     private final List<StorageSlotComponent> slots = new ArrayList<>();
+    private final List<Rect> slotGridRects = new ArrayList<>(2);
     private final TextComponent pageTitle;
     private final @Nullable PageCardButtonWidget button;
     private @Nullable EditBoxWidget titleEditor;
     private @Nullable TextComponent emptyLabel;
+    private @Nullable TextComponent pageInfoLabel;
     private @Nullable Component shownLabel;
     // The $ button (Skyblocker page value), in card-local coordinates; null when the card has none.
     private final @Nullable Rect valueButton;
     private PageCache.@Nullable CachedPage countedPage;
     private int countedEmpty;
+    private boolean textStyleTracked;
+    private int lastAdaptedTint;
+    private boolean lastWasTinted;
+    private int resolvedColor = PageColors.NO_COLOR;
 
     public PageCardComponent(int x, int y, int width, int height,
                              StorageKey key,
@@ -113,9 +121,7 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
             this.addComponent(new SpriteComponent(0, 0, width, height, Sprite.PAGE_SPACER.id()));
             this.button = null;
         } else if (live) {
-            Identifier sprite = mode == Mode.CENTERED ? Sprite.PAGE_CARD_OPEN.id() : Sprite.PAGE_CARD_ACTIVE.id();
-            SpriteComponent background = new SpriteComponent(0, 0, width, height, sprite);
-            this.addComponent(background);
+            // Live card background is drawn directly in extractRenderStateBase so color updates reflect live.
             this.button = null;
         } else {
             Identifier idle = Sprite.PAGE_CARD_IDLE.id();
@@ -127,6 +133,8 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
                     0, 0, width, height,
                     Component.empty(),
                     () -> state.isOpen(key) ? activeSprites : idleSprites,
+                    () -> resolvedColor,
+                    () -> state.isOpen(key),
                     btn -> onClick.accept(key)
             );
             // Makes pages not clickable when in edit mode.
@@ -195,6 +203,7 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
             int textY = (height - font.lineHeight) / 2;
             TextComponent pageInfo = new TextComponent(textX, textY, label, OverlayStyle.titleColor());
             pageInfo.setDrawShadow(OverlayStyle.titleShadow());
+            this.pageInfoLabel = pageInfo;
             this.addComponent(pageInfo);
         }
 
@@ -223,10 +232,7 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
     }
 
     private void addSlotGrid(int x, int y, int width, int height) {
-        Sprite slots = slotSize == StorageOverlayLayout.SLOT_SIZE ? Sprite.STORAGE_SLOT : Sprite.STORAGE_SLOT_SMALL;
-        // The centered page is drawn over the list, so it must not be see-through.
-        Identifier sprite = mode == Mode.CENTERED ? slots.opaqueId() : slots.id();
-        this.addComponent(new SpriteComponent(x, y, width, height, sprite));
+        slotGridRects.add(new Rect(x, y, width, height));
     }
 
     @Override
@@ -351,19 +357,22 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
     private boolean lastEditing;
     private boolean lastValueShown;
     private boolean lastShowEmptyCount;
+    private boolean lastLabelTinted;
+    private int lastLabelTint;
     private PageCache.@Nullable CachedPage lastLabelPage;
 
     // Re-read every frame: the live page's cache follows the player's clicks, and renaming hides the label.
     // A shown page value takes the empty count's place.
-    private void updateEmptyLabel() {
+    private void updateEmptyLabel(boolean tinted, int adaptedTint) {
         if (emptyLabel == null) return;
         boolean editing = titleEditor != null;
         boolean valueShown = !editing && valueButton != null && SkyblockerCompat.pageValueEnabled() && state.isValueShown(key);
         boolean showEmpty = EnhancedStorageConfig.showEmptySlotCount;
-        PageCache.CachedPage page = PageCache.getInstance().get(key).orElse(null);
+        PageCache.CachedPage page = PageCache.getInstance().getOrNull(key);
 
         if (!valueShown && labelInputsTracked && editing == lastEditing && lastValueShown == false
-                && showEmpty == lastShowEmptyCount && page == lastLabelPage) {
+                && showEmpty == lastShowEmptyCount && page == lastLabelPage
+                && tinted == lastLabelTinted && (!tinted || adaptedTint == lastLabelTint)) {
             return;
         }
         labelInputsTracked = true;
@@ -371,8 +380,10 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
         lastValueShown = valueShown;
         lastShowEmptyCount = showEmpty;
         lastLabelPage = page;
+        lastLabelTinted = tinted;
+        lastLabelTint = adaptedTint;
 
-        Component label = editing ? Component.empty() : titleLabel(valueShown, showEmpty, page);
+        Component label = editing ? Component.empty() : titleLabel(valueShown, showEmpty, page, tinted, adaptedTint);
         if (label.equals(shownLabel)) return;
         shownLabel = label;
 
@@ -384,15 +395,41 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
         emptyLabel.setX(labelX);
     }
 
-    private Component titleLabel(boolean valueShown, boolean showEmpty, PageCache.@Nullable CachedPage page) {
+    private Component titleLabel(boolean valueShown, boolean showEmpty, PageCache.@Nullable CachedPage page,
+                                 boolean tinted, int adaptedTint) {
         if (valueShown) {
             return SkyblockerCompat.shortTextFor(key);
         }
         if (!showEmpty || page == null) return Component.empty();
         String text = emptyText(emptySlots(page));
         MutableComponent label = Component.literal(text);
-        if (text.equals(FULL_TEXT)) label = label.withColor(OverlayStyle.fullTextColor() & 0xFFFFFF);
+        if (text.equals(FULL_TEXT)) {
+            int fullColor = tinted ? OverlayStyle.tintedCardFullColor(adaptedTint) : OverlayStyle.fullTextColor();
+            label = label.withColor(fullColor & 0xFFFFFF);
+        }
         return label;
+    }
+
+    private void updateTextStyle(boolean tinted, int adaptedTint) {
+        if (textStyleTracked && tinted == lastWasTinted && (!tinted || adaptedTint == lastAdaptedTint)) return;
+        textStyleTracked = true;
+        lastWasTinted = tinted;
+        lastAdaptedTint = adaptedTint;
+
+        int titleColor = tinted ? OverlayStyle.tintedCardTitleColor(adaptedTint) : OverlayStyle.titleColor();
+        int secondaryColor = tinted ? OverlayStyle.tintedCardSecondaryColor(adaptedTint) : OverlayStyle.secondaryTextColor();
+        boolean shadow = tinted ? OverlayStyle.tintedCardTextShadow(adaptedTint) : OverlayStyle.titleShadow();
+
+        pageTitle.setColor(titleColor);
+        pageTitle.setDrawShadow(shadow);
+        if (emptyLabel != null) {
+            emptyLabel.setColor(secondaryColor);
+            emptyLabel.setDrawShadow(shadow);
+        }
+        if (pageInfoLabel != null) {
+            pageInfoLabel.setColor(titleColor);
+            pageInfoLabel.setDrawShadow(shadow);
+        }
     }
 
     // A page snapshot never changes (a capture stores a new one), so count each snapshot's empty slots once.
@@ -434,14 +471,65 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
         if (titleEditor != null) {
             titleEditor.uilib$updateParentPosition(getTotalX(), getTotalY());
         }
-        updateEmptyLabel();
+        int effectiveColor = mode == Mode.PLACEHOLDER
+                ? PageColors.NO_COLOR
+                : PageColors.getInstance().effectiveColorOrNone(key);
+        resolvedColor = effectiveColor;
+        boolean tinted = effectiveColor != PageColors.NO_COLOR;
+        int adaptedTint = tinted ? OverlayStyle.pageCardTint(effectiveColor, mode == Mode.CENTERED) : 0;
+
+        updateTextStyle(tinted, adaptedTint);
+        updateEmptyLabel(tinted, adaptedTint);
         // Own stratum per card, so vanilla's layering search for each slot, item and label only covers this card.
         guiGraphics.nextStratum();
+
+        // Live card background (non-live cards draw theirs through PageCardButtonWidget below).
+        if (live && mode != Mode.PLACEHOLDER) {
+            if (tinted) {
+                Identifier bg = mode == Mode.CENTERED
+                        ? Sprite.PAGE_CARD_OPEN_TINTABLE.id()
+                        : Sprite.PAGE_CARD_TINTABLE.id();
+                guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, bg,
+                        getTotalX(), getTotalY(), getWidth(), getHeight(), adaptedTint);
+                if (mode != Mode.CENTERED) {
+                    guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, Sprite.PAGE_CARD_ACTIVE_BORDER.id(),
+                            getTotalX(), getTotalY(), getWidth(), getHeight());
+                }
+            } else {
+                Identifier sprite = mode == Mode.CENTERED ? Sprite.PAGE_CARD_OPEN.id() : Sprite.PAGE_CARD_ACTIVE.id();
+                guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite,
+                        getTotalX(), getTotalY(), getWidth(), getHeight());
+            }
+        }
 
         // Render the background/button widget first
         for (IWidget widget : getWidgets()) {
             //~ if >=26.4 'guiGraphics, mouseX, mouseY, partialTick)' -> 'guiGraphics)'
             widget.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
+        }
+
+        // Slot grid (drawn after the card background and before slot items/labels)
+        if (!slotGridRects.isEmpty()) {
+            boolean tintSlots = tinted && EnhancedStorageConfig.pageColorStyle == EnhancedStorageConfig.PageColorStyle.FRAME_AND_SLOTS;
+            boolean normalSlots = slotSize == StorageOverlayLayout.SLOT_SIZE;
+            Identifier slotSprite;
+            if (tintSlots) {
+                slotSprite = (normalSlots ? Sprite.STORAGE_SLOT_TINTABLE : Sprite.STORAGE_SLOT_SMALL_TINTABLE).id();
+            } else {
+                Sprite base = normalSlots ? Sprite.STORAGE_SLOT : Sprite.STORAGE_SLOT_SMALL;
+                slotSprite = mode == Mode.CENTERED ? base.opaqueId() : base.id();
+            }
+            for (Rect rect : slotGridRects) {
+                int sx = getTotalX() + rect.x();
+                int sy = getTotalY() + rect.y();
+                if (tintSlots) {
+                    guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, slotSprite,
+                            sx, sy, rect.width(), rect.height(), adaptedTint);
+                } else {
+                    guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, slotSprite,
+                            sx, sy, rect.width(), rect.height());
+                }
+            }
         }
 
         // Then the slots and their items
@@ -454,9 +542,12 @@ public class PageCardComponent extends GridCellComponent implements LiveCell, Pa
             int vy = getTotalY() + valueButton.y();
             boolean hovered = mouseX >= vx && mouseX < vx + valueButton.width()
                     && mouseY >= vy && mouseY < vy + valueButton.height();
-            int color = hovered || state.isValueShown(key) ? OverlayStyle.titleColor() : OverlayStyle.secondaryTextColor();
-            guiGraphics.text(Minecraft.getInstance().font, VALUE_BUTTON_TEXT, vx, vy, color,
-                    OverlayStyle.titleShadow());
+            boolean activeValue = hovered || state.isValueShown(key);
+            int color = tinted
+                    ? (activeValue ? OverlayStyle.tintedCardTitleColor(adaptedTint) : OverlayStyle.tintedCardSecondaryColor(adaptedTint))
+                    : (activeValue ? OverlayStyle.titleColor() : OverlayStyle.secondaryTextColor());
+            boolean shadow = tinted ? OverlayStyle.tintedCardTextShadow(adaptedTint) : OverlayStyle.titleShadow();
+            guiGraphics.text(Minecraft.getInstance().font, VALUE_BUTTON_TEXT, vx, vy, color, shadow);
         }
     }
 

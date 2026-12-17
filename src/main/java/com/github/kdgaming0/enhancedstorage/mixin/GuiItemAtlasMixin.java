@@ -34,8 +34,10 @@ public abstract class GuiItemAtlasMixin {
             index = 1
     )
     private boolean enhancedstorage$throttleAnimated(boolean discardAfterFrame) {
-        if (!enhancedstorage$isVanillaAtlas()) return discardAfterFrame;
-        return AnimatedItemThrottle.discardAfterFrame(discardAfterFrame);
+        if (!discardAfterFrame) return false;
+        if (!AnimatedItemThrottle.isLimiting()) return true;
+        if (!enhancedstorage$isVanillaAtlas()) return true;
+        return AnimatedItemThrottle.discardAfterFrame(true);
     }
 
     // ImmediatelyFast only uses its animated atlas for a frame when this returns true (checked against 1.16.5+26.2).

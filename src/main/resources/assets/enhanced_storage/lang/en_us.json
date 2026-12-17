@@ -70,6 +70,14 @@
 
   "enhanced_storage.midnightconfig.hideEnchantGlintOnCachedItems": "Hide Enchant Glint on Cached Pages",
   "enhanced_storage.midnightconfig.hideEnchantGlintOnCachedItems.tooltip": "Remove the enchant shimmer from items on pages that are not open. The page you have open still shows it.",
+  "enhanced_storage.midnightconfig.followBackpackColor": "Follow Backpack Color",
+  "enhanced_storage.midnightconfig.followBackpackColor.tooltip": "Automatically tint dyed backpack pages to match their backpack color. A custom color set in Edit Mode overrides this.",
+  "enhanced_storage.midnightconfig.pageColorStyle": "Page Color Style",
+  "enhanced_storage.midnightconfig.pageColorStyle.tooltip": "Choose how colored pages are tinted. \nFrame + Slots tints the whole card and its slot grid. \nFrame Only tints just the card border and header, leaving slots in the normal theme color.",
+  "enhanced_storage.midnightconfig.pageColorTone": "Page Color Tone",
+  "enhanced_storage.midnightconfig.pageColorTone.tooltip": "Match Theme dims page colors in Dark and Transparent themes so they blend with the overlay. \nFull Color uses the full vibrant color regardless of theme.",
+  "enhanced_storage.midnightconfig.tintNavigationIcons": "Tint Navigation Panel Icons",
+  "enhanced_storage.midnightconfig.tintNavigationIcons.tooltip": "Tint page icons in the Navigation Panel to match colored pages.",
 
   "enhanced_storage.midnightconfig.backgroundType": "Background Style",
   "enhanced_storage.midnightconfig.backgroundType.tooltip": "Visual style for the overlay background: light, dark, or transparent.",
@@ -229,6 +237,12 @@
   "enhanced_storage.midnightconfig.enum.BackgroundType.LIGHT": "Light",
   "enhanced_storage.midnightconfig.enum.BackgroundType.DARK": "Dark",
   "enhanced_storage.midnightconfig.enum.BackgroundType.TRANSPARENT": "Transparent",
+
+  "enhanced_storage.midnightconfig.enum.PageColorStyle.FRAME_AND_SLOTS": "Frame + Slots",
+  "enhanced_storage.midnightconfig.enum.PageColorStyle.FRAME_ONLY": "Frame Only",
+
+  "enhanced_storage.midnightconfig.enum.PageColorTone.MATCH_THEME": "Match Theme",
+  "enhanced_storage.midnightconfig.enum.PageColorTone.FULL_COLOR": "Full Color",
 
   "enhanced_storage.midnightconfig.enum.AutoScrollMode.OFF": "Off",
   "enhanced_storage.midnightconfig.enum.AutoScrollMode.IF_PARTLY_HIDDEN": "If Partly Hidden",

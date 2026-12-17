@@ -36,7 +36,7 @@ public class EnhancedStorage implements ClientModInitializer {
 
         ProfileSession session = ProfileSession.getInstance();
         session.register(PageCache.getInstance(), PageNames.getInstance(), PageOrder.getInstance(),
-                PageLayout.getInstance(), PageWidths.getInstance());
+                PageLayout.getInstance(), PageWidths.getInstance(), PageColors.getInstance());
 
         StorageEvents.PROFILE_CHANGED.subscribe(() -> {
             SkyblockerCompat.clearCache();

@@ -100,6 +100,18 @@ public class EnhancedStorageConfig extends MidnightConfig {
     @Entry(category = CATEGORY_INTERFACE)
     public static boolean hideEnchantGlintOnCachedItems = false;
 
+    @Entry(category = CATEGORY_INTERFACE)
+    public static boolean followBackpackColor = false;
+
+    @Entry(category = CATEGORY_INTERFACE)
+    public static PageColorStyle pageColorStyle = PageColorStyle.FRAME_AND_SLOTS;
+
+    @Entry(category = CATEGORY_INTERFACE)
+    public static PageColorTone pageColorTone = PageColorTone.MATCH_THEME;
+
+    @Entry(category = CATEGORY_INTERFACE)
+    public static boolean tintNavigationIcons = true;
+
     @Comment(category = CATEGORY_INTERFACE)
     public static Comment spacerEditMode;
 
@@ -443,6 +455,14 @@ public class EnhancedStorageConfig extends MidnightConfig {
 
     public enum PageTitleStyle {
         NORMAL, COMPACT, HIDDEN
+    }
+
+    public enum PageColorStyle {
+        FRAME_AND_SLOTS, FRAME_ONLY
+    }
+
+    public enum PageColorTone {
+        MATCH_THEME, FULL_COLOR
     }
 
     public enum SlotSize {

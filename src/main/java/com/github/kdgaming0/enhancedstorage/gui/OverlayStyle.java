@@ -31,6 +31,15 @@ public final class OverlayStyle {
 
     private static final int TRANSPARENT_LINE = 0xCC434343;
     private static final int ICON_SHADOW_RGB = 0x2A2A2A;
+    private static final int TRANSPARENT_CARD_ALPHA = 0xCC;
+    private static final float DARK_TINT_SCALE = 0.58F;
+    private static final int TINTED_LIGHT_TITLE = 0xFF1E1E1E;
+    private static final int TINTED_LIGHT_SECONDARY = 0xFF3A3A3A;
+    private static final int TINTED_DARK_TITLE = 0xFFEAEAEA;
+    private static final int TINTED_DARK_SECONDARY = 0xFFC8C8C8;
+    // Card fill pixel value in page_card_tintable.png is 225/255 (~0.882).
+    private static final float CARD_FILL_RATIO = 225.0F / 255.0F;
+    private static final float LIGHT_FILL_LUMINANCE_THRESHOLD = 135.0F;
 
     private OverlayStyle() {
     }
@@ -155,6 +164,50 @@ public final class OverlayStyle {
         return byTheme(LIGHT_HOVER_FILL, DARK_HOVER_FILL);
     }
 
+    /**
+     * Adapts a raw 24-bit RGB page color for the active theme (bright in Light, muted/darkened in Dark and
+     * Transparent, with Transparent's alpha unless {@code opaque} is true for centered overlays).
+     */
+    public static int pageCardTint(int rgb, boolean opaque) {
+        int r = (rgb >> 16) & 0xFF;
+        int g = (rgb >> 8) & 0xFF;
+        int b = rgb & 0xFF;
+        if (!isLight() && EnhancedStorageConfig.pageColorTone == EnhancedStorageConfig.PageColorTone.MATCH_THEME) {
+            r = Math.round(r * DARK_TINT_SCALE);
+            g = Math.round(g * DARK_TINT_SCALE);
+            b = Math.round(b * DARK_TINT_SCALE);
+        }
+        int alpha = !opaque && current() == BackgroundType.TRANSPARENT ? TRANSPARENT_CARD_ALPHA : 0xFF;
+        return ARGB.color(alpha, r, g, b);
+    }
+
+    /**
+     * Returns true when a card tinted with {@code adaptedArgb} is bright enough to need dark text.
+     */
+    public static boolean isLightTintedCard(int adaptedArgb) {
+        int r = ARGB.red(adaptedArgb);
+        int g = ARGB.green(adaptedArgb);
+        int b = ARGB.blue(adaptedArgb);
+        float luminance = (0.299F * r + 0.587F * g + 0.114F * b) * CARD_FILL_RATIO;
+        return luminance > LIGHT_FILL_LUMINANCE_THRESHOLD;
+    }
+
+    public static int tintedCardTitleColor(int adaptedArgb) {
+        return isLightTintedCard(adaptedArgb) ? TINTED_LIGHT_TITLE : TINTED_DARK_TITLE;
+    }
+
+    public static int tintedCardSecondaryColor(int adaptedArgb) {
+        return isLightTintedCard(adaptedArgb) ? TINTED_LIGHT_SECONDARY : TINTED_DARK_SECONDARY;
+    }
+
+    public static int tintedCardFullColor(int adaptedArgb) {
+        return isLightTintedCard(adaptedArgb) ? LIGHT_DANGER : DARK_DANGER;
+    }
+
+    public static boolean tintedCardTextShadow(int adaptedArgb) {
+        return !isLightTintedCard(adaptedArgb);
+    }
+
     public static Identifier sectionFrame() {
         return (EnhancedStorageConfig.borderlessPages ? Sprite.SECTION_OUTLINE : Sprite.SECTION_FRAME).id();
     }
@@ -165,6 +218,10 @@ public final class OverlayStyle {
 
     public static void blitIcon(GuiGraphicsExtractor graphics, Identifier sprite, int x, int y, int width, int height, int color) {
         blitIcon(graphics, sprite, x, y, width, height, color, !isLight());
+    }
+
+    public static void blitShadowedIcon(GuiGraphicsExtractor graphics, Identifier sprite, int x, int y, int width, int height, int color) {
+        blitIcon(graphics, sprite, x, y, width, height, color, true);
     }
 
     /**
@@ -213,6 +270,9 @@ public final class OverlayStyle {
         PAGE_CARD_ACTIVE(themed("page/page_card_active")),
         PAGE_CARD_HOVER(themed("page/page_card_hover")),
         PAGE_CARD_OPEN(opaque("page/page_card_open")),
+        PAGE_CARD_TINTABLE(fixed("tintable/page_card_tintable")),
+        PAGE_CARD_OPEN_TINTABLE(fixed("tintable/page_card_open_tintable")),
+        PAGE_CARD_ACTIVE_BORDER(fixed("common/page_card_active_border")),
         PAGE_SPACER(themed("page/page_spacer")),
         SECTION_FRAME(themed("section/section_frame")),
         SECTION_HEADER(themed("section/section_header")),
@@ -223,6 +283,8 @@ public final class OverlayStyle {
         SECTION_GRIP(fixed("common/section_grip")),
         STORAGE_SLOT(themed("page/storage_slot")),
         STORAGE_SLOT_SMALL(themed("page/storage_slot_small")),
+        STORAGE_SLOT_TINTABLE(fixed("tintable/storage_slot_tintable")),
+        STORAGE_SLOT_SMALL_TINTABLE(fixed("tintable/storage_slot_small_tintable")),
         MAIN_PANEL(themed("panel/main_panel")),
         STORAGE_INVENTORY(themed("panel/storage_inventory")),
         STORAGE_INVENTORY_FILLED(themed("panel/storage_inventory_filled")),

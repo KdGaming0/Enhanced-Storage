@@ -6,12 +6,14 @@ import com.daqem.uilib.gui.component.text.TextComponent;
 import com.daqem.uilib.gui.widget.EditBoxWidget;
 import com.daqem.uilib.gui.widget.ScrollContainerWidget;
 import com.github.kdgaming0.enhancedstorage.EnhancedStorage;
+import com.github.kdgaming0.enhancedstorage.config.EnhancedStorageConfig;
 import com.github.kdgaming0.enhancedstorage.gui.OverlayStyle.Sprite;
 import com.github.kdgaming0.enhancedstorage.gui.StorageOverlayLayout.ResetPart;
 import com.github.kdgaming0.enhancedstorage.gui.component.common.PaintLayerComponent;
 import com.github.kdgaming0.enhancedstorage.gui.component.common.PopupComponent;
 import com.github.kdgaming0.enhancedstorage.gui.component.page.GridCellComponent;
 import com.github.kdgaming0.enhancedstorage.gui.component.page.PageCardComponent;
+import com.github.kdgaming0.enhancedstorage.gui.component.page.PageColorPickerWidget;
 import com.github.kdgaming0.enhancedstorage.gui.component.page.PageWidthSlider;
 import com.github.kdgaming0.enhancedstorage.gui.component.page.SpacerCardComponent;
 import com.github.kdgaming0.enhancedstorage.gui.component.section.SectionEndComponent;
@@ -27,6 +29,7 @@ import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -73,6 +76,8 @@ public class StorageOverlay extends AbstractScreen {
     private @Nullable EditBoxWidget renameBox;
     private @Nullable PopupComponent popup;
     private @Nullable IWidget popupPressed;
+    private @Nullable Runnable onPopupClose;
+    private @Nullable Runnable onPopupCancel;
     private int realMouseX;
     private int realMouseY;
     private @Nullable EditHistory history;
@@ -202,7 +207,7 @@ public class StorageOverlay extends AbstractScreen {
             lastObservedMutation = ProfileScopedStore.globalMutationVersion();
             return;
         }
-        if (drag.isActive() || popupPressed != null || renameBox != null || pressedCard != null) return;
+        if (drag.isActive() || popup != null || popupPressed != null || renameBox != null || pressedCard != null) return;
         int version = ProfileScopedStore.globalMutationVersion();
         if (version == lastObservedMutation) return;
         lastObservedMutation = version;
@@ -219,7 +224,7 @@ public class StorageOverlay extends AbstractScreen {
         if (target == null) return;
         // Opening or closing a section isn't undone, so sections stay as they are on screen.
         List<LayoutEntry> entries = LayoutSnapshot.keepCollapse(target.entries(), now.entries());
-        layout.applySnapshot(new LayoutSnapshot(entries, target.widths(), target.names()), true, true, true);
+        layout.applySnapshot(new LayoutSnapshot(entries, target.widths(), target.names(), target.colors()), true, true, true, true);
         ProfileSession.getInstance().saveAll();
         rebuildWidgets();
     }
@@ -274,6 +279,7 @@ public class StorageOverlay extends AbstractScreen {
 
     @Override
     public void removed() {
+        if (popup != null) dismissPopup();
         super.removed();
         state.onStorageScreenClosed();
         OverlayScale.restoreGameScale(Minecraft.getInstance());
@@ -290,7 +296,7 @@ public class StorageOverlay extends AbstractScreen {
                 }
             }
             // Clicking outside the panel dismisses it.
-            if (!popup.isOverPanel(event.x(), event.y())) popup = null;
+            if (!popup.isOverPanel(event.x(), event.y())) dismissPopup();
             return true;
         }
         SearchAutofocus.releaseOnOutsideClick(this, layout.getSearchBox(), event.x(), event.y());
@@ -472,6 +478,7 @@ public class StorageOverlay extends AbstractScreen {
                 options.add(option("Remove from Stack", () -> unstack(card.getKey())));
             }
             options.add(option("Page Width...", () -> openWidthMenu(card.getKey(), (int) x, (int) y)));
+            options.add(option("Page Color...", () -> openColorMenu(card.getKey(), (int) x, (int) y)));
         } else {
             int index = layout.spacerSlotAt(x, y);
             if (index < 0) return false;
@@ -491,6 +498,66 @@ public class StorageOverlay extends AbstractScreen {
                 : List.of(option("Reset to Default", () -> setPageWidth(key, null, x, y)));
         popup = PopupComponent.menu(this.width, this.height, this.font, x, y,
                 slider, PageWidthSlider.preferredWidth(this.font), options);
+    }
+
+    private void openColorMenu(StorageKey key, int x, int y) {
+        PageColors store = PageColors.getInstance();
+        OptionalInt initialCustom = store.get(key);
+        int initialRgb = store.effectiveColor(key).orElse(BackpackColor.RED.rgb());
+        boolean hasBackpackColor = EnhancedStorageConfig.followBackpackColor && BackpackColor.forPage(key).isPresent();
+        String resetLabel = hasBackpackColor ? "Reset to Backpack Color" : "Reset to Default";
+
+        boolean[] modified = {false};
+        PageColorPickerWidget[] pickerRef = new PageColorPickerWidget[1];
+        PopupComponent.WidgetFactory picker = (px, py, pw, ph) -> {
+            PageColorPickerWidget w = new PageColorPickerWidget(px, py, pw, ph, this.font, initialRgb, rgb -> {
+                store.set(key, rgb);
+                modified[0] = true;
+                if (popup != null) popup.setOptionEnabled(0, true);
+            });
+            pickerRef[0] = w;
+            return w;
+        };
+        List<PopupComponent.Option> options = List.of(option(resetLabel, initialCustom.isPresent(), () -> {
+            if (pickerRef[0] != null) pickerRef[0].releaseFocus();
+            store.clear(key);
+            ProfileSession.getInstance().saveAll();
+            if (history != null) history.observe(layout.snapshot());
+        }));
+        onPopupClose = () -> {
+            if (pickerRef[0] != null) pickerRef[0].releaseFocus();
+            if (modified[0]) {
+                ProfileSession.getInstance().saveAll();
+                if (history != null) history.observe(layout.snapshot());
+            }
+        };
+        onPopupCancel = () -> {
+            if (pickerRef[0] != null) pickerRef[0].releaseFocus();
+            if (modified[0]) {
+                if (initialCustom.isPresent()) store.set(key, initialCustom.getAsInt());
+                else store.clear(key);
+            }
+        };
+        popup = PopupComponent.menu(this.width, this.height, this.font, x, y,
+                picker, PageColorPickerWidget.PREFERRED_WIDTH, PageColorPickerWidget.PREFERRED_HEIGHT, options);
+    }
+
+    private void dismissPopup() {
+        Runnable close = onPopupClose;
+        onPopupClose = null;
+        onPopupCancel = null;
+        popup = null;
+        popupPressed = null;
+        if (close != null) close.run();
+    }
+
+    private void cancelPopup() {
+        Runnable cancel = onPopupCancel != null ? onPopupCancel : onPopupClose;
+        onPopupClose = null;
+        onPopupCancel = null;
+        popup = null;
+        popupPressed = null;
+        if (cancel != null) cancel.run();
     }
 
     private void setPageWidth(StorageKey key, @Nullable Integer slots, int menuX, int menuY) {
@@ -674,7 +741,17 @@ public class StorageOverlay extends AbstractScreen {
     @Override
     public boolean keyPressed(@NonNull KeyEvent event) {
         if (popup != null) {
-            if (event.isEscape()) popup = null;
+            if (event.isEscape()) {
+                cancelPopup();
+                return true;
+            }
+            for (IWidget widget : popup.getWidgets()) {
+                if (widget instanceof PageColorPickerWidget picker && picker.isHexFocused() && event.isConfirmation()) {
+                    dismissPopup();
+                    return true;
+                }
+                if (widget.keyPressed(event)) return true;
+            }
             return true;
         }
         if (drag.isActive()) {
@@ -714,6 +791,17 @@ public class StorageOverlay extends AbstractScreen {
         boolean handled = super.keyPressed(event);
         if (typing && SearchAutofocus.shouldRelease(event, search)) SearchAutofocus.release(this, search);
         return handled;
+    }
+
+    @Override
+    public boolean charTyped(@NonNull CharacterEvent event) {
+        if (popup != null) {
+            for (IWidget widget : popup.getWidgets()) {
+                if (widget.charTyped(event)) return true;
+            }
+            return true;
+        }
+        return super.charTyped(event);
     }
 
     private @Nullable GridCellComponent cellAt(double x, double y) {
@@ -835,7 +923,8 @@ public class StorageOverlay extends AbstractScreen {
                 option("Import Selected", !selected.isEmpty(), () -> applyAsNamedStep("Layout imported.",
                         "The parts you picked replaced yours.",
                         () -> layout.applySnapshot(imported, selected.contains(ImportPart.ARRANGEMENT),
-                                selected.contains(ImportPart.WIDTHS), selected.contains(ImportPart.NAMES)))));
+                                selected.contains(ImportPart.WIDTHS), selected.contains(ImportPart.NAMES),
+                                selected.contains(ImportPart.COLORS)))));
         popup = PopupComponent.checklist(this.width, this.height, this.font,
                 List.of(Component.literal("Import " + context + " layout?"),
                         Component.literal("Selected parts replace yours.")),
@@ -853,7 +942,10 @@ public class StorageOverlay extends AbstractScreen {
 
     private PopupComponent.Option option(String label, boolean enabled, Runnable action) {
         return new PopupComponent.Option(label, enabled, () -> {
+            onPopupClose = null;
+            onPopupCancel = null;
             popup = null;
+            popupPressed = null;
             action.run();
         });
     }
@@ -861,7 +953,8 @@ public class StorageOverlay extends AbstractScreen {
     private enum ImportPart {
         ARRANGEMENT("Arrangement"),
         WIDTHS("Page widths"),
-        NAMES("Page names");
+        NAMES("Page names"),
+        COLORS("Page colors");
 
         private final String label;
 
@@ -878,6 +971,7 @@ public class StorageOverlay extends AbstractScreen {
                 case ARRANGEMENT -> layout.pageCount();
                 case WIDTHS -> layout.widths().size();
                 case NAMES -> layout.names().size();
+                case COLORS -> layout.colors().size();
             };
         }
     }

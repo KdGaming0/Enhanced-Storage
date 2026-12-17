@@ -8,6 +8,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.*;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.item.ItemStack;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -63,6 +64,10 @@ public final class PageCache extends ProfileScopedStore {
 
     public Optional<CachedPage> get(StorageKey key) {
         return Optional.ofNullable(pages.get(key));
+    }
+
+    public @Nullable CachedPage getOrNull(StorageKey key) {
+        return pages.get(key);
     }
 
     /**
@@ -248,6 +253,7 @@ public final class PageCache extends ProfileScopedStore {
     protected void clearMemory() {
         pages.clear();
         knownPages.clear();
+        BackpackColor.clearCache();
     }
 
     public void clearRegistryCache() {

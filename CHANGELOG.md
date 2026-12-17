@@ -1,6 +1,7 @@
 ## Update 2.1.0
 
 ### New Features
+- **Page Colors:** color any page in Edit Mode (right-click a page → **Page Color...**) from there you can choose a color with the new color picker, choose from preset colors, or write a hex code in. You can also turn on **Follow Backpack Color** in the settings to automatically color pages to match their dyed backpack color.
 - **Hide Until Page Open:** a new Inventory Position that keeps your inventory out of the way while you browse your storage. It shows up when you open a page. You can also choose to put the search bar above the pages, and to stack the buttons in a column on the left or right when this option is enabled.
   - In Edit Mode, you can close the tips panel with its **x** to get more room. A **Show tips** button brings it back, and the tips are back the next time you open Edit Mode.
 - **Open Page in Center:** shows the page you open in the middle of the screen, with your inventory right below it. Click another page to open it, or click outside to go back to the storage menu. Perfect to use together with the **Hide Until Page Open** option.

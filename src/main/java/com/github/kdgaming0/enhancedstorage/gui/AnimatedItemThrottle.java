@@ -17,6 +17,7 @@ import net.minecraft.util.Util;
  */
 public final class AnimatedItemThrottle {
 
+    private static boolean limiting;
     private static boolean refreshThisFrame = true;
     private static long nextRefreshAt;
 
@@ -28,8 +29,9 @@ public final class AnimatedItemThrottle {
      * page layer's renderer keeps vanilla behaviour: it only runs when its layer is redrawn.
      */
     public static boolean discardAfterFrame(boolean animated) {
-        if (PageLayerCache.isRendering()) return animated;
-        return animated && refreshThisFrame;
+        if (!animated || !limiting) return animated;
+        if (PageLayerCache.isRendering()) return true;
+        return refreshThisFrame;
     }
 
     /**
@@ -38,7 +40,10 @@ public final class AnimatedItemThrottle {
      * end their own atlas frames too, and a second decision in the same frame would cancel a refresh.
      */
     public static void endFrame() {
-        if (!isLimiting()) {
+        boolean nowLimiting = EnhancedStorageConfig.animatedItemRefreshRate.intervalMillis > 0
+                && isStorageScreen(Minecraft.getInstance().screen);
+        limiting = nowLimiting;
+        if (!nowLimiting) {
             refreshThisFrame = true;
             return;
         }
@@ -48,11 +53,11 @@ public final class AnimatedItemThrottle {
     }
 
     /**
-     * True while animated items are redrawn less often than every frame.
+     * True while animated items are redrawn less often than every frame. Cached once per frame in {@link #endFrame()}
+     * so per-item atlas hooks pay only a single boolean read when storage is closed.
      */
     public static boolean isLimiting() {
-        return EnhancedStorageConfig.animatedItemRefreshRate.intervalMillis > 0
-                && isStorageScreen(Minecraft.getInstance().screen);
+        return limiting;
     }
 
     private static boolean isStorageScreen(Screen screen) {

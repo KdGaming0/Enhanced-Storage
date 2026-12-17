@@ -3,6 +3,7 @@ package com.github.kdgaming0.enhancedstorage.gui.component.navigation;
 import com.daqem.uilib.api.component.IComponent;
 import com.daqem.uilib.gui.component.AbstractComponent;
 import com.daqem.uilib.gui.component.text.TruncatedTextComponent;
+import com.github.kdgaming0.enhancedstorage.config.EnhancedStorageConfig;
 import com.github.kdgaming0.enhancedstorage.gui.OverlayStyle;
 import com.github.kdgaming0.enhancedstorage.gui.OverlayStyle.Sprite;
 import com.github.kdgaming0.enhancedstorage.gui.component.page.GridCellComponent;
@@ -10,6 +11,7 @@ import com.github.kdgaming0.enhancedstorage.gui.component.page.PageCardComponent
 import com.github.kdgaming0.enhancedstorage.gui.component.section.SectionHeaderComponent;
 import com.github.kdgaming0.enhancedstorage.gui.layout.Rect;
 import com.github.kdgaming0.enhancedstorage.storage.data.LayoutEntry;
+import com.github.kdgaming0.enhancedstorage.storage.data.PageColors;
 import com.github.kdgaming0.enhancedstorage.storage.data.PageNames;
 import com.github.kdgaming0.enhancedstorage.storage.data.StorageKey;
 import com.github.kdgaming0.enhancedstorage.util.TextUtils;
@@ -20,7 +22,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One line of the navigation panel: a section or a page that the grid can jump to.
@@ -42,6 +46,7 @@ public class NavigationRowComponent extends AbstractComponent {
     private static final float UNCACHED_ALPHA = 0.4F;
 
     private final GridCellComponent target;
+    private final @Nullable StorageKey pageKey;
     private final String name;
     private final boolean section;
     private final boolean collapsed;
@@ -54,11 +59,12 @@ public class NavigationRowComponent extends AbstractComponent {
     private final int iconX;
     private final int textEnd;
 
-    private NavigationRowComponent(int width, GridCellComponent target, String name, boolean section,
+    private NavigationRowComponent(int width, GridCellComponent target, @Nullable StorageKey pageKey, String name, boolean section,
                                    boolean collapsed, boolean indented, boolean open, boolean cached,
                                    boolean continues, boolean dimmed) {
         super(0, 0, width, HEIGHT);
         this.target = target;
+        this.pageKey = pageKey;
         this.name = name;
         this.section = section;
         this.collapsed = collapsed;
@@ -93,7 +99,7 @@ public class NavigationRowComponent extends AbstractComponent {
                                                  boolean dimmed) {
         // The saved state, like the grid's arrow, even while the live page keeps the section open.
         LayoutEntry.Section entry = header.entry();
-        return new NavigationRowComponent(width, header, TextUtils.colorCodes(entry.name()), true, entry.collapsed(), false, false, true,
+        return new NavigationRowComponent(width, header, null, TextUtils.colorCodes(entry.name()), true, entry.collapsed(), false, false, true,
                 hasPages, dimmed);
     }
 
@@ -105,7 +111,7 @@ public class NavigationRowComponent extends AbstractComponent {
                                               boolean continues, boolean open, boolean dimmed) {
         StorageKey key = card.getKey();
         String name = TextUtils.colorCodes(PageNames.getInstance().displayName(key));
-        return new NavigationRowComponent(width, card, name, false, false, indented, open, card.isCached(),
+        return new NavigationRowComponent(width, card, key, name, false, false, indented, open, card.isCached(),
                 continues, dimmed);
     }
 
@@ -176,8 +182,17 @@ public class NavigationRowComponent extends AbstractComponent {
             if (indented) {
                 guide(graphics, x, y, y + (continues ? HEIGHT : HEIGHT - GUIDE_END_GAP));
             }
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Sprite.NAV_PAGE.id(),
-                    x + iconX, y + ICON_Y, ICON_SIZE, ICON_SIZE, cached && !dimmed ? CACHED_ALPHA : UNCACHED_ALPHA);
+            float alpha = cached && !dimmed ? CACHED_ALPHA : UNCACHED_ALPHA;
+            int iconColor = EnhancedStorageConfig.tintNavigationIcons && pageKey != null
+                    ? PageColors.getInstance().effectiveColorOrNone(pageKey)
+                    : PageColors.NO_COLOR;
+            if (iconColor != PageColors.NO_COLOR) {
+                OverlayStyle.blitShadowedIcon(graphics, Sprite.NAV_PAGE.id(), x + iconX, y + ICON_Y, ICON_SIZE, ICON_SIZE,
+                        ARGB.color(alpha, iconColor));
+            } else {
+                graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Sprite.NAV_PAGE.id(),
+                        x + iconX, y + ICON_Y, ICON_SIZE, ICON_SIZE, alpha);
+            }
         }
 
         for (IComponent component : getComponents()) {

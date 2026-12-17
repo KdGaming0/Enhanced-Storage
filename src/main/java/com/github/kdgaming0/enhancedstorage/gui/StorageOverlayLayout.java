@@ -101,6 +101,7 @@ public class StorageOverlayLayout {
     private static final String BAR_TITLE = "Storage";
     private final boolean editMode;
     private final boolean editRiftContext;
+    private @Nullable PageLayerInputs cachedPageLayerInputs;
     private final List<GridCellComponent> cells = new ArrayList<>();
     private final List<GridCellComponent> visibleCells = new ArrayList<>();
     private final List<PageCardComponent> visibleCards = new ArrayList<>();
@@ -1351,14 +1352,18 @@ public class StorageOverlayLayout {
         PageNames.getInstance().all().forEach((key, name) -> {
             if (context.holds(key)) names.put(key, name);
         });
-        return new LayoutSnapshot(collectEntries(context, null), widths, names);
+        Map<StorageKey, Integer> colors = new HashMap<>();
+        PageColors.getInstance().all().forEach((key, rgb) -> {
+            if (context.holds(key)) colors.put(key, rgb);
+        });
+        return new LayoutSnapshot(collectEntries(context, null), widths, names, colors);
     }
 
     LayoutSnapshot snapshot() {
         return snapshot(context());
     }
 
-    void applySnapshot(LayoutSnapshot snapshot, boolean arrangement, boolean widths, boolean names) {
+    void applySnapshot(LayoutSnapshot snapshot, boolean arrangement, boolean widths, boolean names, boolean colors) {
         PageLayout.Context context = context();
         if (arrangement) saveOrder(snapshot.entries());
         if (widths) {
@@ -1370,6 +1375,11 @@ public class StorageOverlayLayout {
             PageNames store = PageNames.getInstance();
             store.clearIf(key -> context.holds(key) && !snapshot.names().containsKey(key));
             snapshot.names().forEach(store::set);
+        }
+        if (colors) {
+            PageColors store = PageColors.getInstance();
+            store.clearIf(key -> context.holds(key) && !snapshot.colors().containsKey(key));
+            snapshot.colors().forEach(store::set);
         }
     }
 
@@ -1563,6 +1573,7 @@ public class StorageOverlayLayout {
             }
             case NAMES -> (int) PageNames.getInstance().all().keySet().stream().filter(context()::holds).count();
             case WIDTHS -> (int) PageWidths.getInstance().all().keySet().stream().filter(context()::holds).count();
+            case COLORS -> (int) PageColors.getInstance().all().keySet().stream().filter(context()::holds).count();
             case SECTIONS -> (int) entries.stream().filter(LayoutEntry.Section.class::isInstance).count();
             case SPACERS -> (int) entries.stream().filter(LayoutEntry.Spacer.class::isInstance).count();
             case STACKS -> (int) entries.stream().filter(LayoutEntry.Stack.class::isInstance).count();
@@ -1583,7 +1594,7 @@ public class StorageOverlayLayout {
             case LayoutEntry.Page _, LayoutEntry.Stack _ -> false;
         });
 
-        if (parts.stream().anyMatch(p -> p != ResetPart.NAMES && p != ResetPart.WIDTHS)) {
+        if (parts.stream().anyMatch(p -> p != ResetPart.NAMES && p != ResetPart.WIDTHS && p != ResetPart.COLORS)) {
             List<StorageKey> pages = pageKeys(entries);
             boolean onlyDefaultPages = entries.size() == pages.size()
                     && pages.equals(pages.stream().sorted(StorageKey.DISPLAY_ORDER).toList());
@@ -1596,6 +1607,7 @@ public class StorageOverlayLayout {
         }
         if (parts.contains(ResetPart.NAMES)) PageNames.getInstance().clearIf(context()::holds);
         if (parts.contains(ResetPart.WIDTHS)) PageWidths.getInstance().clearIf(context()::holds);
+        if (parts.contains(ResetPart.COLORS)) PageColors.getInstance().clearIf(context()::holds);
         ProfileSession.getInstance().saveAll();
     }
 
@@ -1700,12 +1712,39 @@ public class StorageOverlayLayout {
         mainBackground.addWidget(viewport);
         viewport.setBackgroundPainter(this::paintSectionFrames);
         viewport.setHoverBlock(coveredHoverBlock);
-        viewport.setPageLayer(this::pageLayerEnabled,
-                () -> new PageLayerInputs(state.getOpenKey(), CopyHighlight.targetIdentity(), state.valueShownVersion()));
+        viewport.setPageLayer(this::pageLayerEnabled, this::currentPageLayerInputs);
         this.pageOverview = viewport;
 
         reflowRows(activeQuery());
         viewport.setScrollAmount(state.getScrollAmount());
+    }
+
+    private PageLayerInputs currentPageLayerInputs() {
+        StorageKey openKey = state.getOpenKey();
+        Object copyTarget = CopyHighlight.targetIdentity();
+        int valueVersion = state.valueShownVersion();
+        int colorVersion = PageColors.getInstance().changeVersion();
+        boolean followBackpack = EnhancedStorageConfig.followBackpackColor;
+        EnhancedStorageConfig.PageColorStyle colorStyle = EnhancedStorageConfig.pageColorStyle;
+        EnhancedStorageConfig.PageColorTone colorTone = EnhancedStorageConfig.pageColorTone;
+        PageCache.CachedPage indexPage = PageCache.getInstance().getOrNull(StorageKey.INDEX);
+
+        PageLayerInputs cached = cachedPageLayerInputs;
+        if (cached != null
+                && Objects.equals(cached.openKey, openKey)
+                && Objects.equals(cached.copyTargetIdentity, copyTarget)
+                && cached.valueShownVersion == valueVersion
+                && cached.colorVersion == colorVersion
+                && cached.followBackpackColor == followBackpack
+                && cached.colorStyle == colorStyle
+                && cached.colorTone == colorTone
+                && cached.indexPage == indexPage) {
+            return cached;
+        }
+        cached = new PageLayerInputs(openKey, copyTarget, valueVersion, colorVersion,
+                followBackpack, colorStyle, colorTone, indexPage);
+        cachedPageLayerInputs = cached;
+        return cached;
     }
 
     private boolean pageLayerEnabled() {
@@ -2829,6 +2868,7 @@ public class StorageOverlayLayout {
         ORDER("Page order"),
         NAMES("Page names"),
         WIDTHS("Page widths"),
+        COLORS("Page colors"),
         SECTIONS("Sections"),
         SPACERS("Spacers"),
         STACKS("Stacked pages");
@@ -2862,7 +2902,11 @@ public class StorageOverlayLayout {
     public record EditNotice(String title, String detail) {
     }
 
-    private record PageLayerInputs(@Nullable StorageKey openKey, Object copyTargetIdentity, int valueShownVersion) {
+    private record PageLayerInputs(@Nullable StorageKey openKey, Object copyTargetIdentity, int valueShownVersion,
+                                   int colorVersion, boolean followBackpackColor,
+                                   EnhancedStorageConfig.PageColorStyle colorStyle,
+                                   EnhancedStorageConfig.PageColorTone colorTone,
+                                   PageCache.@Nullable CachedPage indexPage) {
     }
 
     record SectionSlot(int index, int x, int lineY, int width) {

@@ -15,6 +15,7 @@ import net.minecraft.network.chat.TextColor;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -37,6 +38,7 @@ public class PopupComponent extends AbstractComponent {
     private final int panelY;
     private final int panelWidth;
     private final int panelHeight;
+    private final List<PageCardButtonWidget> optionButtons = new ArrayList<>();
     private int dividerY = -1;
 
     // Spans the whole screen so the scrim covers everything; children use screen coordinates.
@@ -50,16 +52,18 @@ public class PopupComponent extends AbstractComponent {
     }
 
     private PopupComponent(int screenWidth, int screenHeight, Font font, int x, int y, int width,
-                           boolean modal, List<Component> lines, @Nullable WidgetFactory header, List<Option> options) {
+                           boolean modal, List<Component> lines, @Nullable WidgetFactory header, int headerHeight,
+                           List<Option> options) {
         this(screenWidth, screenHeight, x, y, width,
-                panelHeight(font, lines.size(), rowCount(header, options)), modal);
+                panelHeight(font, lines.size(), header != null ? headerHeight : 0, options.size()), modal);
 
         int cursorY = addLines(font, lines);
-        if (!lines.isEmpty() && rowCount(header, options) > 0) cursorY += BUTTON_GAP;
+        int contentCount = options.size() + (header != null ? 1 : 0);
+        if (!lines.isEmpty() && contentCount > 0) cursorY += BUTTON_GAP;
 
         if (header != null) {
-            addWidget(header.create(panelX + PADDING, cursorY, panelWidth - PADDING * 2, BUTTON_HEIGHT));
-            cursorY += BUTTON_HEIGHT + BUTTON_GAP;
+            addWidget(header.create(panelX + PADDING, cursorY, panelWidth - PADDING * 2, headerHeight));
+            cursorY += headerHeight + BUTTON_GAP;
         }
 
         for (Option option : options) {
@@ -131,16 +135,21 @@ public class PopupComponent extends AbstractComponent {
      */
     public static PopupComponent menu(int screenWidth, int screenHeight, Font font, int x, int y,
                                       @Nullable WidgetFactory header, int headerWidth, List<Option> options) {
-        int labelWidth = options.stream().mapToInt(o -> font.width(o.label())).max().orElse(0);
-        int width = PADDING * 2 + Math.max(labelWidth + BUTTON_LABEL_PADDING, headerWidth);
-        int height = panelHeight(font, 0, rowCount(header, options));
-        return new PopupComponent(screenWidth, screenHeight, font,
-                Math.min(x, screenWidth - width), Math.min(y, screenHeight - height),
-                width, false, List.of(), header, options);
+        return menu(screenWidth, screenHeight, font, x, y, header, headerWidth, BUTTON_HEIGHT, options);
     }
 
-    private static int rowCount(@Nullable WidgetFactory header, List<Option> options) {
-        return options.size() + (header != null ? 1 : 0);
+    /**
+     * A right-click menu with a custom-height widget (such as a color picker) above the buttons.
+     */
+    public static PopupComponent menu(int screenWidth, int screenHeight, Font font, int x, int y,
+                                      @Nullable WidgetFactory header, int headerWidth, int headerHeight,
+                                      List<Option> options) {
+        int labelWidth = options.stream().mapToInt(o -> font.width(o.label())).max().orElse(0);
+        int width = PADDING * 2 + Math.max(labelWidth + BUTTON_LABEL_PADDING, headerWidth);
+        int height = panelHeight(font, 0, header != null ? headerHeight : 0, options.size());
+        return new PopupComponent(screenWidth, screenHeight, font,
+                Math.min(x, screenWidth - width), Math.min(y, screenHeight - height),
+                width, false, List.of(), header, headerHeight, options);
     }
 
     private static int rowWidth(int cellWidth, int count) {
@@ -151,10 +160,11 @@ public class PopupComponent extends AbstractComponent {
         return rows * BUTTON_HEIGHT + Math.max(0, rows - 1) * BUTTON_GAP;
     }
 
-    private static int panelHeight(Font font, int lineCount, int optionCount) {
+    private static int panelHeight(Font font, int lineCount, int headerHeight, int optionCount) {
         int text = lineCount * (font.lineHeight + LINE_GAP);
-        int gap = lineCount > 0 && optionCount > 0 ? BUTTON_GAP : 0;
-        return PADDING * 2 + text + gap + stackHeight(optionCount);
+        int contentHeight = headerHeight + (headerHeight > 0 && optionCount > 0 ? BUTTON_GAP : 0) + stackHeight(optionCount);
+        int gap = lineCount > 0 && contentHeight > 0 ? BUTTON_GAP : 0;
+        return PADDING * 2 + text + gap + contentHeight;
     }
 
     // A line styled with its own colour (e.g. a red warning) keeps it; plain lines follow the theme.
@@ -179,7 +189,16 @@ public class PopupComponent extends AbstractComponent {
         PageCardButtonWidget button = PageCardButtonWidget.labelled(x, y, width, BUTTON_HEIGHT, option.label(), color,
                 b -> option.action().run());
         button.active = option.enabled();
+        optionButtons.add(button);
         addWidget(button);
+    }
+
+    public void setOptionEnabled(int index, boolean enabled) {
+        if (index < 0 || index >= optionButtons.size()) return;
+        PageCardButtonWidget button = optionButtons.get(index);
+        if (button.active == enabled) return;
+        button.active = enabled;
+        button.setLabelColor(enabled ? OverlayStyle.titleColor() : OverlayStyle.secondaryTextColor());
     }
 
     public boolean isOverPanel(double x, double y) {

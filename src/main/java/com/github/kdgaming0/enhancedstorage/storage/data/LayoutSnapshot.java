@@ -5,19 +5,20 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * One context's whole layout: the arrangement plus the per-page widths and names.
+ * One context's whole layout: the arrangement plus the per-page widths, names, and colors.
  */
 public record LayoutSnapshot(List<LayoutEntry> entries, Map<StorageKey, Integer> widths,
-                             Map<StorageKey, String> names) {
+                             Map<StorageKey, String> names, Map<StorageKey, Integer> colors) {
 
     public LayoutSnapshot {
         entries = List.copyOf(entries);
         widths = Map.copyOf(widths);
         names = Map.copyOf(names);
+        colors = Map.copyOf(colors);
     }
 
     public boolean sameIgnoringCollapse(LayoutSnapshot other) {
-        return widths.equals(other.widths) && names.equals(other.names)
+        return widths.equals(other.widths) && names.equals(other.names) && colors.equals(other.colors)
                 && expanded(entries).equals(expanded(other.entries));
     }
 

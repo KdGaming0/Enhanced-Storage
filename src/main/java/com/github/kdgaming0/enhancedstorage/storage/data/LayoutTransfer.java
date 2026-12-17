@@ -24,6 +24,7 @@ public final class LayoutTransfer {
     private static final String LAYOUT_KEY = "layout";
     private static final String WIDTHS_KEY = "widths";
     private static final String NAMES_KEY = "names";
+    private static final String COLORS_KEY = "colors";
 
     private LayoutTransfer() {
     }
@@ -39,6 +40,11 @@ public final class LayoutTransfer {
         CompoundTag names = new CompoundTag();
         layout.names().forEach((key, name) -> names.putString(key.id(), name));
         root.put(NAMES_KEY, names);
+        if (!layout.colors().isEmpty()) {
+            CompoundTag colors = new CompoundTag();
+            layout.colors().forEach((key, rgb) -> colors.putInt(key.id(), rgb & 0xFFFFFF));
+            root.put(COLORS_KEY, colors);
+        }
 
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try {
@@ -111,7 +117,14 @@ public final class LayoutTransfer {
             }));
         }
 
-        return new Shared(context, new LayoutSnapshot(entries, widths, names));
+        Map<StorageKey, Integer> colors = new HashMap<>();
+        CompoundTag colorTag = root.getCompoundOrEmpty(COLORS_KEY);
+        for (String id : colorTag.keySet()) {
+            StorageKey.fromId(id).filter(context::holds).ifPresent(key -> colorTag.getInt(id).ifPresent(rgb ->
+                    colors.put(key, rgb & 0xFFFFFF)));
+        }
+
+        return new Shared(context, new LayoutSnapshot(entries, widths, names, colors));
     }
 
     public record Shared(PageLayout.Context context, LayoutSnapshot layout) {
