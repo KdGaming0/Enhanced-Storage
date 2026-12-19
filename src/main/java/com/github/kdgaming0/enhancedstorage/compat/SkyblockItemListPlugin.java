@@ -22,12 +22,17 @@ public final class SkyblockItemListPlugin implements Plugin {
 
     /**
      * Items on cached pages aren't real slots, so the list's default (the hovered slot) misses them. The stack we
-     * track covers live slots and cached pages alike, so it doesn't matter which provider is asked first; its recipe
-     * and usage keys and favoriting then work on stored items too.
+     * track covers live slots and cached pages alike, so its recipe and usage keys and favoriting work on stored items
+     * too. Returns {@code null} on other screens or when nothing in the overlay is hovered so SkyBlock Item List falls
+     * through to its default provider (and other plugins).
      */
     @Override
     public void registerHoveredItems(HoveredItemManager manager) {
-        manager.addProvider(screen -> screen instanceof StorageContainerScreen ? CopyHighlight.hovered() : ItemStack.EMPTY);
+        manager.addProvider(screen -> {
+            if (!(screen instanceof StorageContainerScreen)) return null;
+            ItemStack hovered = CopyHighlight.hovered();
+            return hovered.isEmpty() ? null : hovered;
+        });
     }
 
     /**

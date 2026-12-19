@@ -1,3 +1,8 @@
+## Update 2.1.1
+
+### Bug Fixes
+- Fixed SkyBlock Item List's recipe, usage, and favorite keybinds not working in normal inventories, chests, and menus.
+
 ## Update 2.1.0
 
 ### New Features
