@@ -1,3 +1,8 @@
+## Update 2.1.2
+
+### Bug Fixes
+- Fixed SkyHanni's Chest Value panel not showing beside your pages with SkyHanni 9.10.0 and newer.
+
 ## Update 2.1.1
 
 ### Bug Fixes

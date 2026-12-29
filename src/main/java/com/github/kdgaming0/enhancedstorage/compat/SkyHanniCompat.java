@@ -382,7 +382,8 @@ public final class SkyHanniCompat {
             Field display = chestValue.getDeclaredField("display");
             display.setAccessible(true);
             chestValueInstance = chestValue.getField("INSTANCE").get(null);
-            Method configMethod = chestValue.getMethod("access$getConfig", chestValue);
+            Method configMethod = chestValue.getDeclaredMethod("getConfig");
+            configMethod.setAccessible(true);
             configClass = configMethod.getReturnType();
             chestValueConfig = lookup.unreflect(configMethod).asType(MethodType.methodType(Object.class, Object.class));
             Method isEnabled = chestValue.getDeclaredMethod("isEnabled");
